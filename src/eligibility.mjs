@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto';
+import { sha256 as hash } from './hash.mjs';
 import { extractDeadline } from './deadlines.mjs';
 
 export const ELIGIBILITY_VERSION = 'eligibility-v1';
-const hash = value => createHash('sha256').update(value).digest('hex');
 export function eligibilityJdHash(job) {
   const input = { ...job, ...extractDeadline(job) };
   return hash(JSON.stringify(Object.fromEntries(['jd', 'title', 'company', 'term', 'location', 'url', 'deadline']

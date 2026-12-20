@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto';
+import { sha256Json as digest } from './hash.mjs';
 import { jobInputHash } from './assessment.mjs';
 
-const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const tokens = text => new Set((String(text).toLowerCase().match(/[a-z][a-z0-9+#.-]*/g) || []).filter(t => t.length > 2 && !/^(the|and|for|with|from|this|that|our|your|will|have|using|used|built|developed)$/.test(t)));
 
 function relatedRequirements(text, jd) {

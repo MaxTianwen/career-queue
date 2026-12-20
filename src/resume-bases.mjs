@@ -1,11 +1,11 @@
+import { sha256 as digest } from './hash.mjs';
 import { readFile, writeFile, mkdir, readdir, realpath, rename } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
-const digest = data => createHash('sha256').update(data).digest('hex');
 const versionPattern = /^base-\d+-[a-f0-9]{8}$/;
 const folderFor = root => resolve(root, 'private/resume-bases');
 export async function resumeRuntime(root) {

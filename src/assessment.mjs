@@ -1,11 +1,10 @@
-import { createHash } from 'node:crypto';
+import { sha256Json as hash } from './hash.mjs';
 import { assessEligibility, eligibilityJdHash, ELIGIBILITY_VERSION } from './eligibility.mjs';
 import { matchCurrentResumes } from './resume-profile.mjs';
 import { classifyResume } from './resume-track.mjs';
 import { deadlineExpired, extractDeadline } from './deadlines.mjs';
 
 export const ASSESSMENT_VERSION = `coverage-v1+${ELIGIBILITY_VERSION}+inputs-v1`;
-const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const jobInputHash = eligibilityJdHash;
 export const evidenceFingerprint = job => hash((job.eligibilityConfirmations || []).filter(c => c.jdHash === jobInputHash(job)));
 export const isSchoolOnly = job => job.jdSource === 'school' && !job.url;

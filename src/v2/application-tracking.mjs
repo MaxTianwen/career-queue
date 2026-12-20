@@ -1,8 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { torontoDate } from '../toronto-date.mjs';
+import { sha256Json as hash } from '../hash.mjs';
+import { randomUUID } from 'node:crypto';
 import { durationFacts } from '../duration-facts.mjs';
 import { startTerms } from '../start-terms.mjs';
 
-const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const fail = (status, message) => {
   throw Object.assign(new Error(message), { status });
 };
@@ -58,12 +59,7 @@ export function postingFacts(job, opportunity) {
 
 const today = (now, timezoneOffset) =>
   timezoneOffset === undefined
-    ? new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'America/Toronto',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit'
-      }).format(new Date(now))
+    ? torontoDate(now)
     : new Date(now - timezoneOffset * 60000).toISOString().slice(0, 10);
 const validDay = value =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&

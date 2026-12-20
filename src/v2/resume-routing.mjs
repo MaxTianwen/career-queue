@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+import { sha256Json as hash } from '../hash.mjs';
 const fail = (status, message) => {
   throw Object.assign(new Error(message), { status });
 };

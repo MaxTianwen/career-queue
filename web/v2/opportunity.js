@@ -1,3 +1,4 @@
+import { torontoDate } from '../../src/toronto-date.mjs';
 import { seasonForMonth } from '../../src/internship-options.mjs';
 import { startTerms } from '../../src/start-terms.mjs';
 import { publicationFacts, publicationLabel } from '../../src/publication-facts.mjs';
@@ -602,12 +603,7 @@ export function deadlineEntries(job, now = new Date()) {
       instant = /T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value || '') && Number.isFinite(Date.parse(value));
     const assumed =
       school && instant && raw !== value && !/(?:Z|[+-]\d{2}:\d{2}|\b(?:EST|EDT|UTC|GMT)\b)$/i.test(raw || '');
-    const today = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Toronto',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).format(now);
+    const today = torontoDate(now);
     const expired = deadlineExpired(value, now),
       soon = instant && Date.parse(value) - now <= 48 * 3600000 && Date.parse(value) - now >= 0;
     const status = expired ? '已截止' : dateOnly && value === today ? '今日截止' : soon ? '48 小时内截止' : '';

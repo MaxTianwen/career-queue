@@ -1,7 +1,7 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { sha256 as digest } from '../hash.mjs';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { credentials, key, fail } from './store.mjs';
 
-const digest = value => createHash('sha256').update(value).digest('hex');
 const generic = { ok: true, message: '若信息符合条件，邮件将发送到该邮箱。请检查垃圾箱；未收到可在60秒后重试。' };
 const invalid = () =>
   fail(400, '验证信息无效或已过期，请重新申请邮件；申请超过24小时请重新注册；若已完成验证，请返回登录。');

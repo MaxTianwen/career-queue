@@ -1,3 +1,4 @@
+import { node } from './dom.js';
 import { capturePanel } from './school-capture-ui.js';
 import { preserveList } from './page-stability.js';
 import { safeHref } from './safe-url.js';
@@ -14,11 +15,6 @@ import {
   factBadges
 } from './opportunity.js';
 const $ = selector => document.querySelector(selector);
-const node = (tag, text) => {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  return el;
-};
 const channelName = channel => (channel === 'employer' ? '官网' : '学校');
 
 export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView = (_key, load) => load(() => true) }) {

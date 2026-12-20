@@ -1,9 +1,10 @@
+import { torontoDate } from './toronto-date.mjs';
 // Publication observations only: never derive publication from collection/update times.
 export function validPublicationInstant(value) {
  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/.test(value))return false;
  return validDay(value.slice(0,10))&&Number.isFinite(Date.parse(value));
 }
-const torontoDay=now=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Number(now)));
+const torontoDay=now=>torontoDate(Number(now));
 function validDay(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const[y,m,d]=s.split('-').map(Number);return m>=1&&m<=12&&d>=1&&d<=new Date(Date.UTC(y,m,0)).getUTCDate();}
 export function publicationFacts(job={},now=Date.now()) {
  const evidence=job.sourceEvidence||{},field=evidence.postedAtField||'';

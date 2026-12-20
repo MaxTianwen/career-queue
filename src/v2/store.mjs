@@ -1,3 +1,5 @@
+import { torontoDate } from '../toronto-date.mjs';
+import { sha256 as hash } from '../hash.mjs';
 import { refreshNovelty } from './refresh-novelty.mjs';
 import { WorkspaceSecurity } from './workspace-security.mjs';
 import { readAliases, projectAliases, installAliasTable } from './opportunity-aliases.mjs';
@@ -12,14 +14,13 @@ import { schoolRequirement, channelProgress } from '../../web/v2/requirements.js
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { previewSchool, schoolHash } from './school.mjs';
 import { schoolDeadline } from '../portal-paste.mjs';
 import { unifiedOpportunities, identityUrl, collapseSamePostings } from './unified-opportunities.mjs';
 
 const derive = promisify(scrypt);
-const hash = value => createHash('sha256').update(value).digest('hex');
 export const key = (password, salt) => derive(password, salt, 64, { N: 65536, r: 8, p: 2, maxmem: 96 * 1024 * 1024 });
 export const SESSION_MS = 8 * 60 * 60 * 1000;
 export const FILE_BYTES = 5 * 1024 * 1024;
@@ -69,12 +70,7 @@ function submissionDate(value, now, timezoneOffset) {
     fail(400, '本地时区偏移不正确');
   const today =
     timezoneOffset === undefined
-      ? new Intl.DateTimeFormat('en-CA', {
-          timeZone: 'America/Toronto',
-          year: 'numeric',
-          month: '2-digit',
-          day: '2-digit'
-        }).format(new Date(now))
+      ? torontoDate(now)
       : new Date(now - timezoneOffset * 60000).toISOString().slice(0, 10);
   const date = textField(value, 10, true);
   if (

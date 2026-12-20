@@ -1,13 +1,12 @@
+import { sha256 as sha } from './hash.mjs';
 import { readFile } from 'node:fs/promises';
 import { resolve, basename } from 'node:path';
-import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { activeResumeBase, resumeRuntime } from './resume-bases.mjs';
 import { buildResumeProfile, matchJob, highlightJob } from './matching.mjs';
 
 const run = promisify(execFile), cache = new Map();
-const sha = data => createHash('sha256').update(data).digest('hex');
 export async function currentResumeProfiles(root) {
   const profiles = {};
   for (const track of ['cs', 'data']) {

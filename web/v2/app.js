@@ -1,4 +1,5 @@
 import { batchPreparation } from './batch-preparation.js';
+import { node } from './dom.js';
 import { filePreview } from './file-preview.js';
 import { safeHref } from './safe-url.js';
 import { renderFiles } from './files.js';
@@ -848,12 +849,6 @@ const draftMemo = {
     } catch {}
   }
 };
-function node(tag, text, className) {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  if (className) el.className = className;
-  return el;
-}
 function matchView(match, job, { showScore = true } = {}) {
   const box = node('div', '', 'match-view');
   if (showScore) box.append(scoreRing(match?.score, ringContext(match)));

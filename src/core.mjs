@@ -1,3 +1,4 @@
+import { torontoDate } from './toronto-date.mjs';
 import { createHash } from 'node:crypto';
 import { extractDeadline, deadlineExpired } from './deadlines.mjs';
 import { publication, workModeChoices } from '../web/job-facts.js';
@@ -108,7 +109,7 @@ export function markReady(record, materials) {
 }
 
 export function validateApplicationDate(date, now = new Date()) {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const today = torontoDate(now);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date || date > today) {
     throw new Error('请填写真实投递日期 YYYY-MM-DD，不能是未来日期');
   }
