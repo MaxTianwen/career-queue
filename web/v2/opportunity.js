@@ -670,6 +670,8 @@ export function deadlineSummary(job, now = new Date()) {
     }
     box.append(line);
   }
+  // Only "未提供" lines say nothing on a card; the detail view still lists them.
+  if (entries.every(entry => !entry.known)) box.hidden = true;
   return box;
 }
 
@@ -818,5 +820,18 @@ export function scoreRing(value, { reason = '', needsResume = false } = {}) {
   label.setAttribute('aria-hidden', 'true');
   if (score === null && reason) wrap.title = reason;
   wrap.append(ring, label);
+  if (score === null && needsResume) {
+    // The way to fix it sits on the card; app.js opens 我的文件 at the baseline setup.
+    const setup = document.createElement('button');
+    setup.type = 'button';
+    setup.className = 'score-setup quiet';
+    setup.textContent = '去设置';
+    setup.title = '在我的文件中设置基准简历';
+    setup.addEventListener('click', event => {
+      event.stopPropagation();
+      document.dispatchEvent(new CustomEvent('cq:open-baseline'));
+    });
+    wrap.append(setup);
+  }
   return wrap;
 }

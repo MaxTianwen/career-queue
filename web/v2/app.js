@@ -788,6 +788,14 @@ for (const button of document.querySelectorAll('[data-tab]'))
     tab(button.dataset.tab);
     readTab(button.dataset.tab);
   });
+// "去设置基准简历" on a card: open 我的文件 with the baseline settings expanded.
+document.addEventListener('cq:open-baseline', () => {
+  $('[data-tab=files]').click();
+  const controls = $('#resume-binding-controls');
+  controls.open = true;
+  controls.scrollIntoView({ block: 'start' });
+  controls.querySelector('summary').focus();
+});
 channel.addEventListener('message', () => clearPrivate('其他页面的账号已变化，请重新登录。'));
 const sessionReturn = returnGuard({
   validate: async () => {
@@ -1099,7 +1107,6 @@ function drawRecommendations() {
     header.append(node('span', job.company, 'company-name'));
     const priority = discoveryBadge(job, now);
     if (priority) header.append(priority);
-    header.append(batch.checkbox(job));
     card.append(
       header,
       node('h3', job.title),
@@ -1220,6 +1227,8 @@ function drawRecommendations() {
     const actions = node('div', '', 'card-actions');
     actions.append(prepare);
     if (job.url) actions.append(link);
+    // Batch selection sits with the other actions, after the company and title have been read.
+    actions.append(batch.checkbox(job));
     detail.append(submitted);
     card.append(detail, actions, status);
     $('#recommendations-list').append(card);
