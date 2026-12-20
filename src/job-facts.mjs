@@ -1,4 +1,4 @@
-import { placementOptions, rangeText } from './placement-options.js';
+import { placementOptions, rangeText } from './placement-options.mjs';
 // Shared by source adapters, evaluation and the browser. Never substitute index dates.
 export function validPublicationDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value)) return false;

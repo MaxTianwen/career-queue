@@ -1,7 +1,7 @@
 import { torontoDate } from './toronto-date.mjs';
 import { createHash } from 'node:crypto';
 import { extractDeadline, deadlineExpired } from './deadlines.mjs';
-import { publication, workModeChoices } from '../web/job-facts.js';
+import { publication, workModeChoices } from './job-facts.mjs';
 
 export const TARGET_TERMS = new Set(['Winter 2027', 'Summer 2027', 'Fall 2027']);
 const PREFERRED = /\b(toronto|north york|scarborough|markham|vaughan|richmond hill)\b/i;

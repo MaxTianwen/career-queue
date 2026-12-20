@@ -1,4 +1,4 @@
-import { validPublicationDate } from '../web/job-facts.js';
+import { validPublicationDate } from './job-facts.mjs';
 
 export function parsePostingMetadata(html, title) {
   const posts = [];

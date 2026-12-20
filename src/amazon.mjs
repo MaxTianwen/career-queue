@@ -1,5 +1,5 @@
 import { postingText, readPublicJson } from './discovery-sources.mjs';
-import { validPublicationDate } from '../web/job-facts.js';
+import { validPublicationDate } from './job-facts.mjs';
 
 // Public careers search, bounded to two Canadian internship queries for discovery.
 export const amazonSearchUrl = (query, offset = 0, canada = false) =>

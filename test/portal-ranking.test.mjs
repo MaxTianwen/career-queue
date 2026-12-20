@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { portalDiscovery, previewPortal } from '../src/portal.mjs';
-import { discoveryView } from '../web/portal-import.js';
 
 // Public Qualcomm titles from the recorded 2026-10-03 school comparison.
 const title = detail => `FY27 Intern - ${detail} Internship - Canada (16 months)`;
@@ -61,16 +60,4 @@ test('all existing candidates remain accessible without broadening the matching 
   assert.equal(result.candidates.some(c => c.requisitionId === '3096485'), false);
   assert.equal(portalDiscovery({ ...rows[0], title: 'Unrelated Accountant' }, report).total, 0);
   assert.equal(portalDiscovery({ ...rows[0], company: 'Another company' }, report).total, 0);
-});
-test('additional candidate controls retain original indices, escaped reasons and explicit adoption', () => {
-  const discovery = portalDiscovery(rows[0], report);
-  discovery.candidates[5].rankingReason = '<img src=x onerror=alert(1)>';
-  const html = discoveryView({ index: 3, discovery }, escape);
-  assert.match(html, /展开其余 5 条候选/);
-  assert.equal((html.match(/data-discovery-choice="3"/g) || []).length, 10);
-  assert.match(html, /data-candidate="9"/);
-  assert.match(html, /&lt;img/); assert.doesNotMatch(html, /<img/);
-  assert.match(html, /排序不代表确认同一岗位/);
-  assert.doesNotMatch(html, /<details[^>]*\bopen| checked|仅展示前 5 条/);
-  assert.doesNotMatch(discoveryView({ index: 0, discovery: { ...discovery, candidates: discovery.candidates.slice(0, 2), total: 2 } }, escape), /展开其余/);
 });

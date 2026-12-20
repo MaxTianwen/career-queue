@@ -1,4 +1,4 @@
-import { workModeChoices } from '../web/job-facts.js';
+import { workModeChoices } from './job-facts.mjs';
 // Conservative, source-backed extraction. Absence is not proof of nondisclosure.
 export function enrichFields(job) {
   const evidence = { ...job.fieldEvidence },

@@ -16,20 +16,6 @@ export function portListening(port) {
     socket.once('timeout', () => done(false));
   });
 }
-export async function dashboardReady(root, port = 4317) {
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}/api/health`, {
-      redirect: 'error',
-      signal: AbortSignal.timeout(2000)
-    });
-    if (!response.ok) return false;
-    const info = await response.json();
-    return info.service === 'career-queue' && info.workspaceId === workspaceId(root) && info.ready === true;
-  } catch {
-    return false;
-  }
-}
-
 // Only children created here are owned. An occupied port is never a reason to
 // kill a process, and an in-flight check cannot start another copy.
 export function serviceMonitor({ services, save, clock = () => Date.now(), listening = portListening }) {

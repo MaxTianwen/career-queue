@@ -1,4 +1,4 @@
-import { durationRange, publication, workModes } from '../web/job-facts.js';
+import { durationRange, publication, workModes } from './job-facts.mjs';
 
 export function discoveryMetrics(sources, raw, results, dedup) {
   const has = (job, id) => job.discoverySources?.some(s => s.id === id);

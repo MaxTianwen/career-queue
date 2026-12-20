@@ -5,8 +5,7 @@ import { resolve } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { decodeResumeUpload, resumeLibrary, activeResumeBase, activateResumeBase, readResumeBase, buildUploadedPlan, uploadResumeBase } from '../src/resume-bases.mjs';
-import { generateResume, resumeStatus } from '../src/resume.mjs';
+import { decodeResumeUpload, activeResumeBase, buildUploadedPlan, uploadResumeBase } from '../src/resume-bases.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 async function fixture() {
@@ -31,30 +30,6 @@ test('uploads validate direction, extension, content signature, size and file na
   for (const change of [{ name: '../Latest.pdf' }, { name: 'old.doc' }, { track: 'mixed' }, { data: 'invalid' }, { data: Buffer.from('no PDF').toString('base64') }, { name: 'Latest.docx' }]) {
     assert.throws(() => decodeResumeUpload({ ...input, ...change }));
   }
-});
-
-test('active versions persist independently by direction; historical versions and missing uploads are preserved', async () => {
-  const root = await fixture(), first = await base(root, 'cs'), data = await base(root, 'data', 2), second = await base(root, 'cs', 3);
-  assert.equal(await activeResumeBase(root, 'cs'), null);
-  await activateResumeBase(root, first.version);
-  await activateResumeBase(root, data.version);
-  await activateResumeBase(root, second.version);
-  assert.equal((await activeResumeBase(root, 'cs')).version, second.version);
-  assert.equal((await activeResumeBase(root, 'data')).version, data.version);
-  assert.equal((await resumeLibrary(root)).versions.length, 3);
-  await activateResumeBase(root, first.version);
-  assert.equal((await activeResumeBase(root, 'cs')).version, first.version);
-  await assert.rejects(readResumeBase(root, '../templates'), /版本无效/);
-  await writeFile(resolve(root, 'private/resume-bases', first.version, 'original.pdf'), 'changed');
-  await assert.rejects(activeResumeBase(root, 'cs'), /已变化/);
-  assert.equal((await resumeStatus(root, '')).tracks.cs.ready, false);
-});
-
-test('active PDF blocks generation instead of falling back to legacy Word or the other direction', async () => {
-  const root = await fixture(), pdf = await base(root, 'cs');
-  await activateResumeBase(root, pdf.version);
-  const job = { key: 'a'.repeat(24), title: 'Software Developer Intern', fullJd: true, jd: 'Software development using Python.' };
-  await assert.rejects(generateResume(root, job, '', 'cs'), /同版 Word/);
 });
 
 test('uploaded plan only reorders existing bullets inside their own group and pins provenance for later editing', () => {

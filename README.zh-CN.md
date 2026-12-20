@@ -14,7 +14,7 @@
 npm run start:v2
 ```
 
-打开 `http://127.0.0.1:4322/`。创建本机账号：`npm run admin:v2`。如果后台服务已在运行，直接打开网页即可。旧版个人工作流使用 `npm start`（端口 4317），两个版本之间不会自动迁移数据。
+打开 `http://127.0.0.1:4322/`。创建本机账号：`npm run admin:v2`。如果后台服务已在运行，直接打开网页即可。3.0.0 起已移除旧版 v1 Dashboard（端口 4317），本工作台是唯一界面。
 
 文档读取、生成、预览和完整集成测试需要 Python：在本机私有文件 `private/v2-local/runtime.json` 中把 `python` 设为已安装 Python 的绝对路径，例如 `{"python":"C:/path/to/python.exe"}`。依赖可用 `python -m pip install -r scripts/requirements-test.txt` 安装。本机 Word 生成和重新排版需要 Microsoft Word。完整测试还包含旧版文档流程，需要在 `private/resume-templates/templates.json` 中配置同样的 `python` 字段。两个配置文件都不提交；已有文件请保留其他字段。
 

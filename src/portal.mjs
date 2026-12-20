@@ -1,4 +1,4 @@
-import { placementOptions, placementTermText } from '../web/placement-options.js';
+import { placementOptions, placementTermText } from './placement-options.mjs';
 import { createHash } from 'node:crypto';
 import { canonicalUrl, validateApplicationDate, submissionMaterials, evaluateJob } from './core.mjs';
 import { deadlineExpired } from './deadlines.mjs';

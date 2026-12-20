@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { officialJob } from '../src/discovery.mjs';
 import { checkAvailability } from '../src/availability.mjs';
-import { schoolCandidate, completeSchoolCandidate } from '../src/school-candidates.mjs';
 import { fetchVeevaPage } from '../src/veeva-page.mjs';
 
 const id = '85fe3393-f296-4463-88a2-5454c6ba334b';
@@ -56,14 +55,4 @@ test('fallback is bounded to Veeva 404 and rejects redirection, oversized pages 
   }
   await assert.rejects(officialJob(job, mock('x'.repeat(2_000_001))), /大小限制/);
   await assert.rejects(officialJob(job, async u => u.includes('api.lever') ? new Response('{}', { status: 404 }) : new Response('', { status: 302, headers: { Location: 'https://example.com' } })), /读取失败/);
-});
-
-test('school completion using linked Veeva page preserves school term, deadline, notes and identity', async () => {
-  const record = { ...schoolCandidate({ ...job, id: '116186', externalUrl: url, deadline: '2026-10-25' }, []), notes: 'Keep these notes' };
-  const details = await officialJob(job, mock());
-  const complete = completeSchoolCandidate(record, details, [record]);
-  assert.equal(complete.key, record.key); assert.deepEqual(complete.portal, record.portal);
-  assert.equal(complete.notes, record.notes); assert.equal(complete.applicationDate, null);
-  assert.equal(complete.term, 'Summer 2027'); assert.equal(complete.deadline, null);
-  assert.equal(complete.fullJd, true); assert.equal(complete.schoolCandidate, false);
 });

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeJob, newRecord, markReady, markSubmitted } from '../src/core.mjs';
 import { normalizePortalRow, previewPortal, linkPortal, updatePortal, portalSummary, portalRevision, prepareSchoolMaterials } from '../src/portal.mjs';
-import { inQueue, inApplications, schoolMaterialsForm } from '../web/school-materials-view.js';
 
 const now = new Date('2026-09-28T16:00:00Z');
 const job = () => newRecord(normalizeJob({ company: 'Example Labs', title: 'Software Developer Intern',
@@ -11,22 +10,6 @@ const row = (extra = {}) => ({ id: 'S456', url: 'https://school.example/jobs/456
   title: 'Software Developer Intern', location: 'Toronto', term: 'Summer 2027', externalUrl: 'https://example.com/jobs/123',
   requisitionId: 'R123', deadline: '2026-10-01', ...extra });
 const linked = () => updatePortal(linkPortal(job(), row(), [], { confirmed: true, requirement: 'required' }, now), { action: 'channel', channel: 'both', confirmed: true }, now);
-
-test('channel is an explicit choice, never inferred from a missing link; only school completion changes list membership', () => {
-  const base = { ...linked(), url: '', jdSource: 'school' };
-  const input = { action: 'submitted', confirmed: true, attachmentsConfirmed: true, date: '2026-09-28', materialSource: 'other', materialNote: 'v1 and transcript' };
-  assert.throws(() => updatePortal({ ...base, portal: { ...base.portal, channel: undefined } }, input, now), /申请渠道/);
-  assert.throws(() => updatePortal(base, { ...input, attachmentsConfirmed: false }, now), /全部附件/);
-  for (const channel of ['both', 'school-only']) {
-    const selected = updatePortal(base, { action: 'channel', confirmed: true, channel }, now);
-    const done = updatePortal(selected, input, now);
-    const display = { ...done, portalSummary: portalSummary(done, now) };
-    assert.equal(inApplications(display), channel === 'school-only');
-    assert.equal(inQueue(display), channel !== 'school-only');
-    assert.equal(done.status, 'Queue'); assert.equal(done.applicationDate, null);
-    assert.equal(done.portal.attachmentsConfirmedAt, now.toISOString());
-  }
-});
 
 test('school PDF preparation keeps official materials untouched, preserves prior snapshots and survives reimport', () => {
   const base = { ...linked(), materials: { resume: 'official.pdf' }, materialVersion: { version: 'official-v1' }, notes: 'keep' };
@@ -45,15 +28,6 @@ test('school PDF preparation keeps official materials untouched, preserves prior
   assert.equal(submitted.portal.materials.version.version, 'school-v1');
   assert.throws(() => prepareSchoolMaterials(submitted, materials, now), /冻结/);
   assert.throws(() => updatePortal(prepared, { action: 'submitted', confirmed: true, attachmentsConfirmed: true, date: '2026-09-28', materialSource: 'school-reviewed', preparedVersion: 'school-v2', resumeHash: 'abc' }, now), /已变化/);
-});
-
-test('school PDF form requires channel and escapes source text; saving is separate from submission', () => {
-  const base = { ...linked(), generatedMaterial: { version: '<script>', url: '/api/file?x=1', freshness: { needsReview: false } } };
-  const html = schoolMaterialsForm(base);
-  assert.match(html, /保存学校 PDF/); assert.match(html, /&lt;script&gt;/); assert.doesNotMatch(html, /<script>/);
-  assert.match(html, /保存材料不代表已投递/);
-  assert.doesNotMatch(schoolMaterialsForm({ ...base, portal: { ...base.portal, channel: undefined } }), /id="school-materials-form"/);
-  assert.equal(schoolMaterialsForm({ ...base, portal: { ...base.portal, status: 'submitted' } }), '');
 });
 
 test('school ID stays separate from employer ID; invalid links, dates and empty fields are rejected', () => {

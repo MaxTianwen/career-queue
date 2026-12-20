@@ -78,17 +78,6 @@ test('official Workday start-title variants override index seasons, without infe
   }
 });
 
-test('new Workday results share Queue identity with older URL-based saved records through pipeline URL matching', async () => {
-  const { ingest } = await import('../src/pipeline.mjs');
-  const { DemoStore } = await import('../src/demo-store.mjs');
-  const old = normalizeJob({ ...candidate, jd: 'Previously pasted full description', term: 'Summer 2027' });
-  const store = new DemoStore();
-  await ingest(store, [old]);
-  const job = normalizeJob({ ...parseWorkday(html(post), candidate), term: 'Summer 2027' });
-  const result = await ingest(store, [job]);
-  assert.equal(result.inserted.length, 0); assert.equal(result.duplicates[0], old.key);
-});
-
 test('verified Workday requisitions deduplicate locale links while conflicting locations remain separate', () => {
   const a = normalizeJob({ ...parseWorkday(html(post), candidate), term: 'Summer 2027' });
   const b = normalizeJob({ ...a, url: a.url.replace('/en-US/', '/en-CA/') });
