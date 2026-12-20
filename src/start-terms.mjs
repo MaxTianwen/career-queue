@@ -24,3 +24,6 @@ export function startTerms(job={}){
  return yearOnly&&(!pairs.length||pairs.some(p=>p.year!==yearOnly[0].year))?yearOnly:unique(pairs);
 }
 export function inOpportunityYear(job,year='2027'){const terms=startTerms(job);return !terms.length||terms.some(p=>!p.year||p.year===String(year));}
+// Discovery scope: Summer/Fall 2027 starts. A posting whose only starts in that year are Winter is out;
+// one that also offers Summer or Fall, or has no stated season, stays.
+export function inOpportunityScope(job,year='2027'){if(!inOpportunityYear(job,year))return false;const terms=startTerms(job).filter(p=>!p.year||p.year===String(year));return !terms.length||terms.some(p=>p.season!=='winter');}
