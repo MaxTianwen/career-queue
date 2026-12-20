@@ -1,80 +1,88 @@
+English | [简体中文](README.zh-CN.md)
+
 # Career Queue
 
-2026-10-19：匹配分使用单一彩色圆环，未知保持未知；批量准备支持逐岗移除并保留已保存结果。顶部基准摘要已精简，基准设置继续可用；公司信息行支持窄屏换行，长规则可展开查看。详见[界面精简与验证](docs/releases/2026-10-19-ui-simplification.md)。
+A local-first workspace for Canadian co-op and internship applications. It finds and filters public postings, merges in school postings you import yourself, helps prepare fact-checked materials, and records every application and what happened next. **It never submits an application for you.**
 
-2026-10-19：默认按官方发布时间降序，首次发现未满24小时保留新增标记；CS/Data基准按JD职责选择，评分与离线导出共用原件选择。返回包字段错误按岗隔离，否定及协作对象不作为自动分类的正向证据。详见 [本轮范围与验收边界](docs/releases/2026-10-19-task01-routing-freshness.md)。
+Stack: plain Node.js HTTP server, vanilla JavaScript/HTML/CSS, SQLite (`node:sqlite`), Python for document handling, and a browser extension. No React or Express, and no paid model API.
 
-2026-10-13 本地验收：导航位置与前进/后退、独立截止展示及读取拒绝保护已更新；新增隔离回归与 CI 配置。指定真实浏览器场景已由用户手测通过；学校导入已改为预览后确认并经隔离浏览器验证，远端 CI 未运行，见 [验收记录](docs/releases/2026-10-13-acceptance.md)。
+## Run
 
-界面与加载性能更新：卡片/表格布局、搜索筛选、悬停及键盘焦点反馈；会话内短时复用已加载页面，保留进入时搜岗与手动刷新。时长来源证据保留在内部记录中，不再显示独立徽标。详见 [更新及验证说明](docs/releases/2026-10-12-ui-performance.md)。
-
-官网时长已修复 AMD 正常公开路径及拒绝缓存范围；时长按每个精确岗位的原文保留学期、月数/周数及区间，用户摘录与实际官方读取分别标注。验证范围和限制见 [官网时长验证](docs/official-duration-verification.md)。
-
-本机加拿大 co-op / internship 求职工作台。发现和筛选公开岗位，结合本人导入的学校岗位，准备经事实核对的材料，并分别记录学校与官网的实际申请。不会自动投递。
-
-## 运行
-
-需要 Node.js 22.13+。在项目目录执行：
+Requires Node.js 22.13+. From the project folder:
 
 ```sh
 npm run start:v2
 ```
 
-打开 `http://127.0.0.1:4322/`，使用已有本机账号；若后台服务已运行，直接打开网页。创建本机账号可用 `npm run admin:v2`。旧版个人工作流使用 `npm start`（4317）；两个版本不会自动迁移数据。私有配置、数据库和个人材料不包含在仓库中。
+Open `http://127.0.0.1:4322/`. Create a local account with `npm run admin:v2`. If the background service is already running, just open the page. The older personal workflow runs with `npm start` (port 4317); data does not move between the two versions automatically.
 
-新检出目录使用文档读取、生成、预览或完整集成测试前，需要在本机私有文件 `private/v2-local/runtime.json` 中配置 `python` 为已安装 Python 的绝对路径（例如 `{"python":"C:/path/to/python.exe"}`）。保留已有配置，不要覆盖。Python 文档依赖可用 `python -m pip install -r scripts/requirements-test.txt` 安装。现有本机Word生成/重新排版流程需要 Microsoft Word；离线返回包的PDF检查和预览使用Python库，不会将返回的Word重新交给Office渲染。完整测试还包含旧版文档流程，需要在 `private/resume-templates/templates.json` 配置同样的 `python` 字段；已有文件应保留其他字段。两个配置文件均不提交。
+Document parsing, generation, preview and the full integration tests need Python. Set `python` to the absolute path of an installed Python in the private file `private/v2-local/runtime.json`, for example `{"python":"C:/path/to/python.exe"}`. Install its packages with `python -m pip install -r scripts/requirements-test.txt`. Local Word generation and re-layout need Microsoft Word. The full test suite also covers the older document flow, which reads the same `python` field from `private/resume-templates/templates.json`. Neither file is committed; keep any other fields already in them.
 
-## 当前功能
+## Features
 
-- 打开已登录应用或手动刷新时发现公开岗位；合并来源、去重、保存失败原因和现有结果。后台每日搜索已关闭。
-- 加拿大（默认）/美国/全部国家、CS/嵌入式/Data、任期和时长等筛选，支持卡片/表格视图。未知事实保持未知；不把岗位地点或模糊条件推断成工作许可。
-- 学校岗位按School ID保存。明确的Application Submitted可同步学校申请历史并从待申请视图隐藏；缺行不撤销历史，未知日期留空，不推定官网也已提交。
-- 明确公民限制按账号规则排除并保留证据，未知或冲突要求留待核实。学校和官网申请分别记录。
-- 选定岗位后准备简历、求职信或问答。材料完成不等于已提交；保留事实审查、版本和本人最终确认。
-- 网页后台保活与OpenClaw Gateway已分离；OpenClaw不是当前手动发现的运行依赖。不会自行启用日程。
+**Discover postings**
+- A refresh reads the public internship index plus about 260 employer job boards it links to (Workday, Greenhouse, Lever, Ashby). Sources are merged and de-duplicated, and failures are recorded.
+- Current scope: postings that start in Summer or Fall 2027. Winter-only postings are hidden; postings that don't state a start term stay, marked for review.
+- Filter by country (Canada by default), category (CS / Data & business analytics / Hardware & embedded), term, duration, posting date and location, in card or table view.
+- Unknown facts stay unknown. Location or vague wording is never read as work authorization. Explicit citizenship or status requirements are excluded by account rules, with the source text kept as evidence.
 
-## 离线批量文书
+**School postings**
+- School postings are stored by school posting ID and merged with public postings when employer and title match.
+- An explicit "Application Submitted" in the school portal becomes application history and leaves the to-apply list. Unknown dates stay blank, and it is not taken to mean the employer site was also used.
 
-1. 先在“我的文件”对本人上传原件点击“解析并查看”，核对文字后分别选择“CS基准”或“Data基准”，勾选确认并启用。Firmware/Embedded使用CS；混合、未知或缺基准时，在岗位匹配依据中保存单岗选择。旧版单简历仅在尚未设置方向基准时兼容。再在发现列表选择1–5岗及通用CL Word原稿；离线导出沿用该岗位评分原件。PDF可评分，但离线Word优化需要Word原件。
-2. 导出前就地查看**实际导出的JD正文**、来源链接和抓取状态。缺正文不能导出；短而有效的正文不会因字符数被拒绝。截断提示只是提醒。人工核对绑定当前正文指纹，正文改变后旧确认失效；未核对状态会明确写进任务包提示词。
-3. 查看容量提示后下载任务ZIP。自行选择外部AI或人工编辑工具处理；这是由本人操作的离线交换，应用没有付费模型API或自动外发。保留原件及事实边界，返回包根目录放 `return-manifest.json`，每岗包含清单指定的简历与CL的DOCX/PDF及改动记录。
-4. 上传返回ZIP，查看逐岗检查结果并选择有效岗位导入。缺失或损坏文档、缺失或格式错误的sources/files字段只影响对应岗位；宏、脚本、危险路径等仍整包拒绝。成功后焦点移到结果，失败移到错误提示；结果仍需人工核对，未记录申请。
+**Application records**
+- Each application records company, title, official posting link, location, term, salary (when given) and the date applied.
+- Track progress such as OA, interview, offer or rejection; after 30 days without news the record asks you to follow up.
+- School and employer-site applications are recorded separately.
+- Export everything to Excel (`.xlsx`): a "申请记录" (applications) sheet and a "进展时间线" (progress timeline) sheet.
 
-A后再导入同版本A+B只新增B；不同JD、源版本或成品保留独立结果，旧记录不删除。同账号同用途同格式的相同字节可复用。每账号仍限20个文件/20MB（含原稿及归档文件），导出提示按每岗4份新文件保守计算，导入按真实字节与复用量复核；支持减少所选岗位，不一概禁止导出5岗。
+**Materials and files**
+- Upload a resume under My Files, choose "设为基准简历" (set as baseline), check the extracted text, then enable it as the CS or Data baseline. Each posting is scored against the baseline that matches its duties.
+- Prepare a resume, cover letter or application answers for a chosen posting. Prepared is not submitted; you confirm the final submission yourself.
+- Deleted files go to a trash bin where they can be restored or permanently deleted. Files still used by application materials or submission history cannot be permanently deleted, so that history stays readable.
+- Each account holds up to 20 files and 20 MB in total, trash included.
 
-现有“原文重排”功能只按本人审阅决定调整原句，不是语义定制。离线导回会检查PDF实际单页、可渲染及Word/PDF词序；不证明Word最终版式、事实真实性、资格或ATS效果，不保证通过筛选。
+## Offline batch materials
 
-## 本机浏览器助手
+1. Pick 1–5 postings in the discovery list plus a general cover letter in Word. Before export you can read the exact job description text that will be exported, its source link and fetch status; postings without description text can't be exported.
+2. Download the task ZIP and work on it with any external AI or editing tool you choose. This is an offline exchange you run yourself; the app sends nothing out.
+3. Upload the returned ZIP, review the check results for each posting, and choose which to import. A problem with one posting affects only that posting; packages containing macros, scripts or unsafe paths are rejected whole. Imported results still need your review and are not recorded as applications.
 
-扩展 **0.3.0** 直接读取当前学校详情；缺少独立编号时先从列表选择并记住身份。成功JSON经工作台预览、确认后导入，不自动开页或投递。官网Greenhouse配对填写保留，旧批次实验退出加载目录。权限范围缩小；两岗当前页手动读取与本地保护导入已验证，自动开页和批量读取尚未实现。精确按钮与最少步骤见 [扩展说明](browser-extension/README.md)。
+The import checks that each PDF is one page and renders, and that Word and PDF word order match. It does not prove the final layout, factual accuracy, eligibility or ATS results.
 
-## 验证
+## Browser extension
 
-本轮完整串行本机回归1081/1081通过（含实际Word/PDF），本机Edge隔离合成账户44/44通过。用户使用真实文档的最终体验尚未进行；上述测试不代替本人逐岗核对。GitHub Actions的结果需按具体提交另行查看。
+Extension **0.3.0** reads the school posting detail page you have open. The result is previewed in the workspace and imported only after you confirm; it never opens pages or applies on its own. See the [extension guide](browser-extension/README.md).
+
+## Testing
 
 ```sh
 npm run test:serial
 ```
 
-Windows安装Microsoft Word时，可启用真实Word/PDF检查：
+Current local full serial run: 1124 tests, 1120 pass, 0 fail, 4 skipped (real Word tests not enabled). GitHub Actions runs the same regression suite on Node 22 and 24 and skips Word-only tests on Linux. The UI scripts `scripts/test-*-ui.mjs` need Microsoft Edge on the local machine and run with isolated synthetic accounts.
+
+To include real Word/PDF checks on Windows with Microsoft Word installed:
 
 ```powershell
-$env:CQ_V2_TEST_PYTHON='C:\path\to\python.exe' # 指定已安装的 Python；新检出目录没有本机运行时配置
+$env:CQ_V2_TEST_PYTHON='C:\path\to\python.exe'
 $env:CQ_V2_TEST_WORD='1'
 npm run test:serial
 ```
 
-没有独立lint/typecheck命令；修改的JS/MJS使用`node --check`并检查`git diff --check`。网络、Word、真实门户与模拟测试须分别报告，不能混称通过。
+There is no separate lint or typecheck command: run `node --check` on changed JS/MJS files and `git diff --check`. Network, Word, real-portal and simulated test results are reported separately.
 
-## 数据与安全边界
+## Data and safety
 
-`private/`、`output/`、`.env`、数据库、学校诊断导出、简历/求职信及运行时备份属于本机私有数据，不提交。公开文档也不得包含真实学校编号、个人资格/联系信息、申请清单数量、原始学校正文、用户目录或具体备份位置；公开岗位本身及通用配置示例可以保留。`SCHOOL-*` 是文档脱敏标签，不是可使用的学校编号。
+- `private/`, `output/`, `.env`, databases, school diagnostic exports, resumes and cover letters, and runtime backups are private to the local machine and never committed.
+- Public docs contain no real school posting IDs, personal eligibility or contact details, application counts, raw school text or user folders. `SCHOOL-*` is a redaction label in docs, not a real ID.
+- Before committing, check `git diff --cached` and `git diff --cached --name-only`. `.gitignore` does not remove files that are already tracked or in history.
+- If a credential may have leaked, the owner revokes or rotates it first. See `.env.example` for settings; never put credentials in code or logs.
+- Materials never invent experience, and the app makes no claims about ATS pass rates it hasn't verified.
 
-发布前检查 `git diff --cached` 和 `git diff --cached --name-only`；`.gitignore` 不会清除已跟踪文件或历史。发现疑似凭据时先由凭据所有者撤销或轮换，再决定是否另行处理历史。普通脱敏提交仍保留旧提交、分支/标签及外部缓存中的内容，不代表彻底删除。使用`.env.example`理解配置项；不要将凭据粘贴进代码或日志。材料不得编造经历，也不宣称未经验证的ATS通过率。
+## More docs
 
-当前变更和待验收范围见 [工作流说明](docs/current-workflow.md)。较早版本设计与运行记录仅供历史参考，以当前行为及明确验收结果为准。
+Detailed docs are in Chinese.
 
-
-## 学校读取验收边界
-
-0.3.0已验证两岗当前页可见字段手动读取、原始JSON保护导入、学期/时长筛选及明确资格排除；申请历史保持、重复导入幂等。验证不覆盖隐藏或折叠内容，不代表自动开页或批量读取成功。旧0.2.x说明仅为开发记录，当前操作以扩展README为准。
+- [Current workflow](docs/current-workflow.md)
+- [Release and verification notes](docs/releases/): changes and acceptance scope by date and version. Older notes are kept for reference; current behaviour takes precedence.
