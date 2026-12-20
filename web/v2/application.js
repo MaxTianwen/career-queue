@@ -1328,7 +1328,7 @@ export function applicationWorkspace({
         ? `；${result.failed.length} 条失败：${result.failed.map(row => row.company + ' · ' + row.message).join('；')}`
         : '';
       $('#tracking-export-status').textContent =
-        `已同步到 Notion：新增 ${result.created}，更新 ${result.updated}，未变 ${result.unchanged}${failed}。`;
+        `已同步到 Notion：新增 ${result.created}，更新 ${result.updated}，未变 ${result.unchanged}${result.archived ? `，移入回收站 ${result.archived}` : ''}${failed}。`;
     });
   }
   function exportRecords() {

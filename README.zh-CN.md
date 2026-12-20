@@ -16,6 +16,8 @@ npm run start:v2
 
 打开 `http://127.0.0.1:4322/`。创建本机账号：`npm run admin:v2`。如果后台服务已在运行，直接打开网页即可。3.0.0 起已移除旧版 v1 Dashboard（端口 4317），本工作台是唯一界面。
 
+服务运行时每天自动备份一次数据库到 `private/v2-backups/`，保留最近 7 份自动备份；`npm run backup:v2` 生成的手动备份不会被删除。管理员面板显示上次备份时间。
+
 文档读取、生成、预览和完整集成测试需要 Python：在本机私有文件 `private/v2-local/runtime.json` 中把 `python` 设为已安装 Python 的绝对路径，例如 `{"python":"C:/path/to/python.exe"}`。依赖可用 `python -m pip install -r scripts/requirements-test.txt` 安装。本机 Word 生成和重新排版需要 Microsoft Word。完整测试还包含旧版文档流程，需要在 `private/resume-templates/templates.json` 中配置同样的 `python` 字段。两个配置文件都不提交；已有文件请保留其他字段。
 
 ## 功能
@@ -35,7 +37,7 @@ npm run start:v2
 - 可记录 OA、面试、Offer、拒信等进展；超过 30 天没有动静会提示跟进。
 - 学校、官网和 LinkedIn Easy Apply 三个渠道分别记录。手动添加职位时贴 LinkedIn 链接，会自动按 LinkedIn Easy Apply 跟踪；不会自动读取 LinkedIn 上的任何内容。
 - 可一键导出 Excel（`.xlsx`），包含"申请记录"和"进展时间线"两个工作表。
-- 可选：单向同步到 Notion（仅管理员）。点"同步到 Notion"，每条申请在 Notion 中对应一行，按本地记录新增或更新；只推送有变化的记录，不从 Notion 读回、也不删除 Notion 中的内容，本地数据库始终为准。配置：在 Notion 创建一个集成，新建一个空数据库并分享给该集成，然后在 `.env` 填写 `NOTION_TOKEN` 和 `NOTION_APPLICATIONS_DATABASE_ID`（见 `.env.example`）。首次同步会自动补齐缺少的字段。
+- 可选：单向同步到 Notion（仅管理员）。点"同步到 Notion"，每条申请在 Notion 中对应一行，按本地记录新增或更新；只推送有变化的记录；本地删除的记录，其 Notion 行会被移到 Notion 回收站。不从 Notion 读回，本地数据库始终为准。配置：在 Notion 创建一个集成，新建一个空数据库并分享给该集成，然后在 `.env` 填写 `NOTION_TOKEN` 和 `NOTION_APPLICATIONS_DATABASE_ID`（见 `.env.example`）。首次同步会自动补齐缺少的字段。
 
 **材料与文件**
 - 在"我的文件"上传简历，点"设为基准简历"，核对解析出的文字，再选择 CS 或 Data 基准并启用。岗位会根据 JD 职责自动选用对应基准来评分。

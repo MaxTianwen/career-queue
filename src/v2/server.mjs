@@ -19,6 +19,7 @@ import { deadlineExpired, extractDeadline } from '../deadlines.mjs';
 import { availabilityGate } from './availability.mjs';
 import { workspaceId } from '../background-services.mjs';
 import { CatalogueRunner } from './discovery-runner.mjs';
+import { autoBackup, listBackups } from './auto-backup.mjs';
 import { networkAvailable } from '../automation.mjs';
 import { readGreenhouseForm } from './greenhouse-form.mjs';
 import { timingSafeEqual } from 'node:crypto';
@@ -132,7 +133,8 @@ export function workspaceServer({
   httpServer = null,
   logError = console.error,
   notionConfig = readNotionConfig,
-  notionFetch = fetch
+  notionFetch = fetch,
+  backups = null
 } = {}) {
   const store = new WorkspaceStore(database, { now });
   let notionSyncing = false;
@@ -405,6 +407,15 @@ export function workspaceServer({
           }
         }
         if (path === '/api/applications' && req.method === 'GET') return json(res, 200, store.applications(owner));
+        if (path === '/api/backup' && req.method === 'GET') {
+          if (session.role !== 'admin') fail(403, '仅管理员可查看备份');
+          const list = backups ? await listBackups(backups) : [];
+          return json(res, 200, {
+            enabled: Boolean(backups),
+            count: list.length,
+            lastBackup: list[0]?.createdAt ?? null
+          });
+        }
         if (path === '/api/applications/notion' && req.method === 'GET') {
           const config = await notionConfig();
           return json(res, 200, {
@@ -428,7 +439,8 @@ export function workspaceServer({
               new NotionApplications({ ...config, fetchImpl: notionFetch })
             );
             store.saveNotionSync(owner, result.saved);
-            const { saved, ...summary } = result;
+            store.removeNotionSync(owner, result.removed);
+            const { saved, removed, ...summary } = result;
             return json(res, 200, { ...summary, ...store.notionSyncSummary(owner) });
           } catch (error) {
             fail(502, error.message);
@@ -916,7 +928,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }
-    await startWorkspace({ automationToken });
+    const backups = resolve(root, 'private/v2-backups');
+    await startWorkspace({ automationToken, backups });
+    // Daily automatic backup, checked hourly; a failure is logged and retried next hour.
+    const check = () =>
+      autoBackup({ source: resolve(root, 'private/v2-local/workspaces.sqlite'), dir: backups }).catch(error =>
+        console.error('自动备份失败：' + error.message)
+      );
+    setTimeout(check, 60000).unref();
+    setInterval(check, 60 * 60000).unref();
     console.log('Career Queue v2 本机工作区预览：http://127.0.0.1:4322/');
   } catch (error) {
     console.error(startupMessage(error));
