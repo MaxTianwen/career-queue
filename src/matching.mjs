@@ -69,50 +69,6 @@ const experiences = [
   ['云平台运维', /site reliability|production incident|on.call|cloud infrastructure/i, /无已确认行/]
 ];
 
-export function buildProfile(knowledge = '') {
-  const section = knowledge.match(/## 5\. 技能与证据范围\s*([\s\S]*?)(?=\n## |$)/)?.[1] || '';
-  const rows = section
-    .split('\n')
-    .filter(l => l.startsWith('|'))
-    .map(line => {
-      const [, group, content, evidence] = line.split('|').map(x => x.trim());
-      return { group, content: content || '', evidence: evidence || '' };
-    });
-  const supported = rows.filter(r =>
-    /^(工作数据分析|工作技术|C\/C\+\+|Web 项目|测试与协作|当前 CMS 的其他接触)$/.test(r.group)
-  );
-  const resumeOnly = rows.find(r => r.group === '仅原简历列出、具体案例未展开')?.content || '';
-  const technical = skills.map(([name, pattern]) => {
-    const row = supported.find(
-      r =>
-        pattern.test(r.content) ||
-        (['C', 'C++'].includes(name) && r.group === 'C/C++') ||
-        (name === 'Python' && r.group === '工作技术' && /Python/.test(r.evidence))
-    );
-    const basic = name === 'Power BI' && supported.find(r => /Power BI.*basic/i.test(r.evidence));
-    return {
-      name,
-      pattern,
-      level: basic ? 0.5 : row ? 1 : 0,
-      unverified: pattern.test(resumeOnly),
-      evidence: basic ? basic.evidence : row?.evidence
-    };
-  });
-  return {
-    available: supported.length > 0,
-    technical,
-    experience: experiences.map(([name, pattern, group]) => ({
-      name,
-      pattern,
-      level: supported.some(r => group.test(r.group)) ? 1 : 0,
-      evidence: supported
-        .filter(r => group.test(r.group))
-        .map(r => r.evidence)
-        .join('；')
-    }))
-  };
-}
-
 export function buildResumeProfile(text = '', source = {}) {
   const lines = text
     .split(/\n|[;；]/)
@@ -229,35 +185,3 @@ export function matchJob(job, profile) {
 }
 
 // Full-text annotations are independent of the score's comparison section.
-export function highlightJob(job, profile) {
-  if (job.fullJd === false || !job.jd || !profile.available) return [];
-  const candidates = [];
-  for (const [kind, rows] of [
-    ['skill', profile.technical],
-    ['experience', profile.experience]
-  ]) {
-    for (const row of rows.filter(r => r.level > 0)) {
-      const pattern = new RegExp(row.pattern.source, row.pattern.flags.replace('g', '') + 'g');
-      for (const hit of job.jd.matchAll(pattern)) {
-        let end = hit.index + hit[0].length;
-        // Some experience patterns deliberately match stems (collaborat, dashboard).
-        while (/[a-z]/i.test(job.jd[end] || '') && /[a-z]$/i.test(hit[0])) end++;
-        candidates.push({
-          start: hit.index,
-          end,
-          name: row.name,
-          kind,
-          level: row.level,
-          evidence: row.evidence || ''
-        });
-      }
-    }
-  }
-  const ranges = [];
-  for (const hit of candidates.sort(
-    (a, b) => a.start - b.start || b.end - a.end || Number(b.kind === 'skill') - Number(a.kind === 'skill')
-  )) {
-    if (!ranges.length || hit.start >= ranges.at(-1).end) ranges.push(hit);
-  }
-  return ranges;
-}

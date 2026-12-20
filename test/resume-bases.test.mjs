@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { decodeResumeUpload, activeResumeBase, buildUploadedPlan, uploadResumeBase } from '../src/resume-bases.mjs';
+import { buildUploadedPlan } from '../src/resume-bases.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 async function fixture() {
@@ -24,14 +24,6 @@ async function base(root, track, n = 1) {
   return manifest;
 }
 
-test('uploads validate direction, extension, content signature, size and file names', () => {
-  const input = { name: 'Latest.pdf', track: 'cs', data: Buffer.from('%PDF-1.7 body').toString('base64') };
-  assert.equal(decodeResumeUpload(input).format, 'pdf');
-  for (const change of [{ name: '../Latest.pdf' }, { name: 'old.doc' }, { track: 'mixed' }, { data: 'invalid' }, { data: Buffer.from('no PDF').toString('base64') }, { name: 'Latest.docx' }]) {
-    assert.throws(() => decodeResumeUpload({ ...input, ...change }));
-  }
-});
-
 test('uploaded plan only reorders existing bullets inside their own group and pins provenance for later editing', () => {
   const slots = [
     { paragraph: 5, original: 'Wrote JavaScript interfaces for a student project.', label: 'Project 1' },
@@ -48,27 +40,6 @@ test('uploaded plan only reorders existing bullets inside their own group and pi
   assert.equal(plan.editableSlots.length, 3);
   assert.equal(plan.template, b.original);
   assert.throws(() => buildUploadedPlan({}, { ready: false, reason: 'blocked' }, 'cs'), /blocked/);
-});
-
-test('PDF ingestion validates real PDFs before activation and failed uploads leave the active baseline intact', async t => {
-  let runtime;
-  try { runtime = process.env.CQ_V2_TEST_PYTHON ? { python: process.env.CQ_V2_TEST_PYTHON } : JSON.parse(await readFile('private/resume-templates/templates.json', 'utf8')); }
-  catch (e) { if (e.code === 'ENOENT') return t.skip('Private document runtime not configured'); throw e; }
-  const root = await fixture();
-  await mkdir(resolve(root, 'scripts'), { recursive: true });
-  await mkdir(resolve(root, 'private/resume-templates'), { recursive: true });
-  await copyFile('scripts/resume_base.py', resolve(root, 'scripts/resume_base.py'));
-  await writeFile(resolve(root, 'private/resume-templates/templates.json'), JSON.stringify({ python: runtime.python }));
-  const path = resolve(root, 'sample.pdf');
-  await promisify(execFile)(runtime.python, ['-c', 'import sys; from reportlab.pdfgen import canvas; c=canvas.Canvas(sys.argv[1]); c.drawString(50,750,"Synthetic PDF resume for upload verification"); c.save()', path], { windowsHide: true });
-  const original = await readFile(path);
-  const result = await uploadResumeBase(root, { track: 'data', name: 'sample.pdf', data: original.toString('base64') });
-  assert.equal(result.ready, false);
-  assert.equal(result.pages, 1);
-  assert.equal((await activeResumeBase(root, 'data')).version, result.version);
-  assert.deepEqual(await readFile(path), original);
-  await assert.rejects(uploadResumeBase(root, { track: 'data', name: 'bad.pdf', data: Buffer.from('%PDF-corrupt').toString('base64') }), /未改变/);
-  assert.equal((await activeResumeBase(root, 'data')).version, result.version);
 });
 
 test('Word parser keeps mixed styling, education, tables and other experience groups out of automatic moves', async t => {

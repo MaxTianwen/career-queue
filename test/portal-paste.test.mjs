@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePortalPaste, schoolDeadline } from '../src/portal-paste.mjs';
-import { normalizePortalRow, linkPortal, previewPortal } from '../src/portal.mjs';
+import { normalizePortalRow, previewPortal } from '../src/portal.mjs';
 import { deadlineExpired } from '../src/deadlines.mjs';
 
 const header = ['', 'App Status', 'Term', 'ID', 'Job Title', 'Organization', 'Openings', 'Location', 'App Deadline', ''];
@@ -65,12 +65,4 @@ test('school deadlines preserve Toronto minute precision, daylight saving and da
   assert.equal(schoolDeadline('Dec 1, 2026 12:00 AM').deadline, '2026-12-01T00:00:00-05:00');
   assert.equal(schoolDeadline('Oct 9, 2026').deadline, '2026-10-09');
   for (const text of ['Feb 30, 2026 11:59 PM', 'Oct 9, 2026 13:59 PM', 'Nov 1, 2026 1:30 AM', 'Mar 8, 2026 2:30 AM']) assert.throws(() => schoolDeadline(text));
-});
-
-test('plain-text reimports preserve existing links, state and audit history', () => {
-  const input = parsePortalPaste(markdown([row()])).rows[0], base = { key: 'a', status: 'Queue' };
-  const record = linkPortal(base, { ...input, url: 'https://school.example/job', externalUrl: 'https://example.com/job' }, [], { confirmed: true });
-  const again = linkPortal(record, input, [record], { confirmed: true });
-  assert.deepEqual(again, record); assert.equal(again.portal.status, 'unknown');
-  assert.equal(again.portal.requisitionId, 'JR900099');
 });

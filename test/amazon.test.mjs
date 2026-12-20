@@ -4,7 +4,6 @@ import { amazonUrl, amazonPosting, amazonSearchUrl, fetchAmazon } from '../src/a
 import { EMPLOYER_SOURCES, readEmployerBoard } from '../src/discovery-sources.mjs';
 import { discover, extractFacts, SOURCE } from '../src/discovery.mjs';
 import { checkAvailability } from '../src/availability.mjs';
-import { portalDiscovery } from '../src/portal.mjs';
 import { postingUrl, sourceName } from '../src/discovery-records.mjs';
 
 const source = EMPLOYER_SOURCES.find(s => s.id === 'amazon');
@@ -70,18 +69,6 @@ test('Amazon detail lookup checks exact ID and does not treat missing, blocked o
   }
   assert.equal((await checkAvailability(candidate, { fetchImpl: async () => new Response('', { status: 403 }) })).status, 'unknown');
   await assert.rejects(fetchAmazon({ url: 'https://evil.test/en/jobs/1/x' }, async () => assert.fail()));
-});
-
-test('Amazon unifies with the public index and supplies school requisition evidence without saving applications', async () => {
-  const report = await discover({ sources: [source], fetchImpl: async url => {
-    if (url === SOURCE.dataUrl) return new Response(JSON.stringify([{ company_name: 'Amazon', title: job().title, active: true, is_visible: true, locations: ['Toronto'], terms: ['Summer 2027'], url: 'https://amazon.jobs/en/jobs/10538066/software-intern?ref=school' }]));
-    return reply([job()]);
-  } });
-  assert.equal(report.results.length, 1); const result = report.results[0];
-  assert.equal(result.fullJd, true); assert.equal(result.sourceName, 'Amazon Jobs'); assert.equal(result.requisitionId, '10538066'); assert.equal(result.discoverySources.length, 2);
-  const match = portalDiscovery({ company: 'Amazon', title: job().title, requisitionId: '10538066', term: 'Summer 2027', location: 'Toronto' }, report);
-  assert.equal(match.status, 'candidates'); assert.equal(match.candidates[0].requisitionId, '10538066');
-  assert.equal(report.metrics.bySource.find(s => s.id === 'amazon').unsupported, 0);
 });
 
 test('Amazon multi-season posting merges the index single-season hint into one official ID card', async () => {

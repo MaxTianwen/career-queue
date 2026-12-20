@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalUrl, normalizeJob, evaluateJob, newRecord, markReady, markSubmitted } from '../src/core.mjs';
+import { canonicalUrl, normalizeJob, evaluateJob } from '../src/core.mjs';
 
 const now = new Date('2026-09-24T16:00:00Z');
 const base = { company: 'Example', title: 'Software Intern', url: 'https://example.com/jobs/123', jd: 'A test fixture, not a real job.',
@@ -51,19 +51,4 @@ test('URL tracking deduplicates; distinct terms and job query IDs remain separat
   assert.notEqual(normalizeJob(base).key, normalizeJob({ ...base, term: 'Fall 2027' }).key);
   assert.notEqual(normalizeJob({ ...base, url: 'https://example.com/apply?id=1' }).key, normalizeJob({ ...base, url: 'https://example.com/apply?id=2' }).key);
   assert.throws(() => canonicalUrl('javascript:alert(1)'));
-});
-test('application transitions require all materials and explicit submission confirmation', () => {
-  const record = newRecord(normalizeJob(base), now);
-  assert.throws(() => markReady(record, {}));
-  const materials = { resume: 'resume.pdf' };
-  assert.throws(() => markReady({ ...record, coverLetterRequired: true }, materials));
-  const ready = markReady(record, materials);
-  assert.equal(ready.status, '待提交');
-  assert.equal(ready.applicationDate, null);
-  assert.throws(() => markSubmitted(ready, '2026-09-24', false, now));
-  assert.throws(() => markSubmitted(ready, '2026-09-25', true, now));
-  assert.throws(() => markSubmitted(ready, '2026-02-30', true, now));
-  const submitted = markSubmitted(ready, '2026-09-24', true, now);
-  assert.equal(submitted.status, '已投递');
-  assert.throws(() => markReady(submitted, materials));
 });

@@ -12,19 +12,6 @@ export function publication(job) {
   return { at, kind, dateOnly: at ? !at.includes('T') : false,
     label: kind === 'latest' ? '最近发布时间' : kind === 'first' ? '首次发布时间' : '官方发布日期' };
 }
-export function recentPublication(job, now = Date.now()) {
-  const p = publication(job);
-  if (!p.at || p.dateOnly) return false;
-  const age = Number(now) - Date.parse(p.at);
-  return age >= 0 && age <= 86400000;
-}
-export function publicationDay(job) {
-  const p = publication(job);
-  if (!p.at) return '';
-  return p.dateOnly ? p.at : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(p.at));
-}
-
-// Ranges are displayed as ranges, never stored as a made-up exact duration.
 export function durationRange(job) {
   if (job.durationRange && Number.isFinite(job.durationRange.min) && Number.isFinite(job.durationRange.max) && job.durationRange.min > 0 && job.durationRange.max >= job.durationRange.min) return job.durationRange;
   if (Number.isFinite(job.durationMonths)) return { min: job.durationMonths, max: job.durationMonths };
@@ -53,12 +40,6 @@ export function workModeChoices(job) {
 export function workModes(job) {
   return workModeChoices(job)?.modes || (['onsite', 'hybrid', 'remote'].includes(job.workMode) ? [job.workMode] : []);
 }
-export function workModeText(job) {
-  const modes = workModes(job);
-  const labels = { onsite: 'On-site · 现场', hybrid: 'Hybrid · 混合', remote: 'Remote · 远程' };
-  return modes.length > 1 ? `可选：${modes.map(m => labels[m]).join(' / ')}` : labels[modes[0]] || '工作方式待核实';
-}
-
 const TORONTO = /\b(toronto|north york|scarborough|etobicoke|east york)\b/i;
 const GTA = /\b(toronto|north york|scarborough|etobicoke|east york|markham|vaughan|richmond hill|mississauga|brampton|caledon|oakville|burlington|milton|halton hills|pickering|ajax|whitby|oshawa|clarington|uxbridge|scugog|brock|aurora|newmarket|king city|whitchurch.stouffville|east gwillimbury|georgina|gta|greater toronto area)\b/i;
 const OUTSIDE = /\b(vancouver|calgary|montreal|montréal|ottawa|waterloo|kitchener|cambridge|hamilton|london|edmonton|winnipeg|halifax|quebec|québec|victoria|burnaby|surrey|regina|saskatoon|guelph|new york|san francisco|united states|usa)\b/i;

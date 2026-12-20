@@ -1,4 +1,3 @@
-import { torontoDate } from './toronto-date.mjs';
 import { createHash } from 'node:crypto';
 import { extractDeadline, deadlineExpired } from './deadlines.mjs';
 import { publication, workModeChoices } from './job-facts.mjs';
@@ -122,63 +121,4 @@ export function comparePreference(a, b) {
     Number(PREFERRED.test(b.location)) - Number(PREFERRED.test(a.location)) ||
     Number(b.durationMonths >= 8) - Number(a.durationMonths >= 8)
   );
-}
-
-export function newRecord(job, now = new Date()) {
-  return {
-    ...job,
-    ...evaluateJob(job, now),
-    status: 'Queue',
-    applicationDate: null,
-    nextStep: '人工查看后指定处理',
-    notes: '',
-    materials: null,
-    firstSeen: now.toISOString(),
-    lastSeen: now.toISOString()
-  };
-}
-
-export function markReady(record, materials) {
-  if (!['Queue', '待提交'].includes(record.status)) throw new Error('已投递记录不能退回待提交');
-  if (!materials?.resume) throw new Error('缺少简历 PDF，保留 Queue');
-  if (record.coverLetterRequired === true && !materials.coverLetter)
-    throw new Error('岗位要求 Cover Letter，材料尚未齐全');
-  return { ...record, materials, status: '待提交', applicationDate: null, nextStep: '检查材料并手动提交申请' };
-}
-
-export function validateApplicationDate(date, now = new Date()) {
-  const today = torontoDate(now);
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') ||
-    Number.isNaN(Date.parse(date)) ||
-    new Date(date).toISOString().slice(0, 10) !== date ||
-    date > today
-  ) {
-    throw new Error('请填写真实投递日期 YYYY-MM-DD，不能是未来日期');
-  }
-  return date;
-}
-
-export function submissionMaterials(record) {
-  return structuredClone({ files: record.materials || null, version: record.materialVersion || null });
-}
-
-export function markSubmitted(record, date, confirmed, now = new Date(), receipt = '', assessmentContext = null) {
-  if (!confirmed) throw new Error('只有用户明确确认已实际投递后才能更新');
-  if (record.status !== '待提交') throw new Error('只有待提交记录可以确认投递');
-  validateApplicationDate(date, now);
-  if (typeof receipt !== 'string' || receipt.length > 1000) throw new Error('回执说明不得超过 1000 字');
-  return {
-    ...record,
-    status: '已投递',
-    applicationDate: date,
-    nextStep: '等待回复',
-    externalSubmission: {
-      date,
-      confirmedAt: now.toISOString(),
-      receipt: receipt.trim(),
-      assessmentContext: structuredClone(assessmentContext),
-      materials: submissionMaterials(record)
-    }
-  };
 }

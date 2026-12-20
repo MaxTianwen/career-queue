@@ -52,9 +52,3 @@ export function placementTermText(job) {
   if (placement) return '入职时间待核实';
   return job.indexEvidence?.terms?.length ? `${job.indexEvidence.terms.join(' / ')}（索引，待核实）` : '入职时间待核实';
 }
-export function optionMatches(option, term, duration) {
-  if (term && !option.terms.includes(term)) return false;
-  if (!duration) return true;
-  if (duration === 'unknown') return false;
-  return option.ranges.some(r => duration === '8plus' ? r.max >= 8 : r.min <= Number(duration) && r.max >= Number(duration));
-}

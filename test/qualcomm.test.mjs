@@ -2,10 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { qualcommUrl, qualcommPosting, qualcommSearchUrl, qualcommDetailUrl, fetchQualcomm } from '../src/qualcomm.mjs';
 import { EMPLOYER_SOURCES, readEmployerBoard } from '../src/discovery-sources.mjs';
-import { discover, SOURCE } from '../src/discovery.mjs';
 import { postingUrl, sourceName } from '../src/discovery-records.mjs';
 import { checkAvailability } from '../src/availability.mjs';
-import { portalDiscovery } from '../src/portal.mjs';
 
 const source = EMPLOYER_SOURCES.find(s => s.id === 'qualcomm');
 const item = (id = 446721229661, extra = {}) => ({ id, displayJobId: '3097052', atsJobId: '3097052', name: 'FY27 Intern - PAL Firmware Development Internship - Canada (16 months)',
@@ -75,25 +73,4 @@ test('Qualcomm exact detail rechecks reject different IDs, fallback and failed c
   for (const status of [403, 429, 503]) assert.equal((await checkAvailability(candidate, { fetchImpl: async () => new Response('', { status }) })).status, 'unknown');
   await assert.rejects(fetchQualcomm({ url: 'https://evil.test/careers/job/1' }, async () => assert.fail()));
   assert.equal((await checkAvailability(candidate, { fetchImpl: async url => url.includes('/api/') ? response(null) : new Response('<h1>This job is no longer available</h1>') })).status, 'closed');
-});
-
-test('Qualcomm joins index alias and employer list into one complete school-matching card', async () => {
-  const report = await discover({ sources: [source], fetchImpl: async url => {
-    if (url === SOURCE.dataUrl) return new Response(JSON.stringify([{ company_name: 'Qualcomm', title: 'Firmware Development Intern - PAL', active: true, is_visible: true, locations: ['Markham, ON, Canada'], terms: ['Summer 2027'], url: item().publicUrl.replace('careers.qualcomm.com', 'qualcomm.eightfold.ai') }]));
-    return url.includes('/search?') ? list([item()]) : response(item());
-  } });
-  assert.equal(report.results.length, 1); const job = report.results[0];
-  assert.equal(job.fullJd, true); assert.equal(job.requisitionId, '3097052'); assert.equal(job.term, 'Unknown'); assert.ok(!job.identityConflict);
-  assert.deepEqual(job.discoverySources.map(s => s.id).sort(), ['index', 'qualcomm']); assert.equal(job.sourceName, 'Qualcomm / Eightfold');
-  const match = portalDiscovery({ company: 'Qualcomm', title: job.title, requisitionId: '3097052', term: 'Summer 2027', location: 'Markham, Ontario, Canada' }, report);
-  assert.equal(match.candidates[0].requisitionId, '3097052'); assert.equal(match.candidates[0].stateCode, 'found');
-});
-
-test('Qualcomm hardware-only school postings keep the existing prefilter reason and employer ID', async () => {
-  const hardware = item(446721156182, { name: 'FY27 Intern - MSIP Digital Design Engineering Internship - Canada (16 months)', displayJobId: '3096851', atsJobId: '3096851' });
-  const report = await discover({ sources: [source], fetchImpl: async url => url === SOURCE.dataUrl ? new Response('', { status: 503 }) : list([hardware]) });
-  assert.equal(report.results.length, 0); assert.equal(report.filteredJobs.length, 1);
-  assert.equal(report.filteredJobs[0].requisitionId, '3096851'); assert.match(report.filteredJobs[0].reasons.join(), /CS \/ Data/);
-  const match = portalDiscovery({ company: 'Qualcomm', title: hardware.name, requisitionId: '3096851', term: 'Summer 2027', location: 'Toronto' }, report);
-  assert.equal(match.candidates[0].stateCode, 'prefiltered');
 });

@@ -172,30 +172,13 @@ function evaluate(clause, profile, resumeAvailable) {
   return { ...result, status: 'not-demonstrated', reason: '当前简历未体现这些技能，不代表本人不会或不符合资格。' };
 }
 
-export function assessEligibility(job, profile, confirmations = [], now = new Date()) {
+export function assessEligibility(job, profile, now = new Date()) {
   const jdHash = eligibilityJdHash(job),
     available = Boolean(job.jd?.trim() && job.fullJd !== false);
   const resumeAvailable = Boolean(profile?.available && profile?.fromResume);
   const requirements = (available ? clauses(job.jd) : []).map(clause => {
     const id = hash(`${clause.kind}\n${clause.quote}`).slice(0, 20);
-    const requirement = { id, kind: clause.kind, quote: clause.quote, ...evaluate(clause, profile, resumeAvailable) };
-    const confirmation = (Array.isArray(confirmations) ? confirmations : []).findLast(
-      x =>
-        x.requirementId === id &&
-        x.jdHash === jdHash &&
-        ['met', 'conflict', 'unknown'].includes(x.outcome) &&
-        typeof x.note === 'string' &&
-        x.note.trim() &&
-        Number.isFinite(Date.parse(x.confirmedAt)) &&
-        Date.parse(x.confirmedAt) <= now.getTime()
-    );
-    if (confirmation)
-      Object.assign(requirement, {
-        status: confirmation.outcome,
-        confirmation: { outcome: confirmation.outcome, note: confirmation.note, confirmedAt: confirmation.confirmedAt },
-        reason: '依据本人对当前岗位要求的确认；不会改变 Match Score。'
-      });
-    return requirement;
+    return { id, kind: clause.kind, quote: clause.quote, ...evaluate(clause, profile, resumeAvailable) };
   });
   const count = items =>
     Object.fromEntries(
@@ -204,7 +187,6 @@ export function assessEligibility(job, profile, confirmations = [], now = new Da
         items.filter(x => x.status === status).length
       ])
     );
-  const hardConflict = requirements.some(x => x.kind === 'required' && x.status === 'conflict' && x.confirmation);
   const qualifying = requirements.filter(x => x.kind !== 'preferred');
   const needsReview = !qualifying.length || qualifying.some(x => x.status !== 'met');
   return {
@@ -215,9 +197,8 @@ export function assessEligibility(job, profile, confirmations = [], now = new Da
     resumeAvailable,
     source: profile?.source || null,
     summary: {
-      status: hardConflict ? 'conflict' : needsReview ? 'unknown' : 'evidence-covered',
-      hardConflict,
-      label: hardConflict ? '已确认必需条件冲突' : needsReview ? '资格待核实' : '已识别要求有依据，仍需核实完整 JD',
+      status: needsReview ? 'unknown' : 'evidence-covered',
+      label: needsReview ? '资格待核实' : '已识别要求有依据，仍需核实完整 JD',
       counts: count(requirements),
       required: count(requirements.filter(x => x.kind === 'required')),
       preferred: count(requirements.filter(x => x.kind === 'preferred'))
