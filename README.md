@@ -16,6 +16,8 @@ npm run start:v2
 
 Open `http://127.0.0.1:4322/`. Create a local account with `npm run admin:v2`. If the background service is already running, just open the page. Since 3.0.0 the old v1 dashboard (port 4317) has been removed; this workspace is the only interface.
 
+The running service backs up the database once a day into `private/v2-backups/` and keeps the newest seven automatic backups; manual backups from `npm run backup:v2` are never removed. The administrator panel shows the latest backup time.
+
 Document parsing, generation, preview and the full integration tests need Python. Set `python` to the absolute path of an installed Python in the private file `private/v2-local/runtime.json`, for example `{"python":"C:/path/to/python.exe"}`. Install its packages with `python -m pip install -r scripts/requirements-test.txt`. Local Word generation and re-layout need Microsoft Word. The full test suite also covers the older document flow, which reads the same `python` field from `private/resume-templates/templates.json`. Neither file is committed; keep any other fields already in them.
 
 ## Features
@@ -35,7 +37,7 @@ Document parsing, generation, preview and the full integration tests need Python
 - Track progress such as OA, interview, offer or rejection; after 30 days without news the record asks you to follow up.
 - School-portal, employer-site and LinkedIn Easy Apply applications are recorded separately. Add a LinkedIn posting by hand with its link and it is tracked as LinkedIn Easy Apply; nothing is read from LinkedIn automatically.
 - Export everything to Excel (`.xlsx`): a "申请记录" (applications) sheet and a "进展时间线" (progress timeline) sheet.
-- Optional one-way sync to Notion (administrator only): "同步到 Notion" creates or updates one Notion row per application, keyed by the local record. Only changed rows are pushed; nothing is read back from or deleted in Notion, and the local database stays the source of truth. Setup: create a Notion integration, create an empty database and share it with the integration, then set `NOTION_TOKEN` and `NOTION_APPLICATIONS_DATABASE_ID` in `.env` (see `.env.example`). Missing columns are added on the first sync.
+- Optional one-way sync to Notion (administrator only): "同步到 Notion" creates or updates one Notion row per application, keyed by the local record. Only changed rows are pushed, and a record deleted locally has its Notion row moved to the Notion trash. Nothing is read back from Notion; the local database stays the source of truth. Setup: create a Notion integration, create an empty database and share it with the integration, then set `NOTION_TOKEN` and `NOTION_APPLICATIONS_DATABASE_ID` in `.env` (see `.env.example`). Missing columns are added on the first sync.
 
 **Materials and files**
 - Upload a resume under My Files, choose "设为基准简历" (set as baseline), check the extracted text, then enable it as the CS or Data baseline. Each posting is scored against the baseline that matches its duties.

@@ -53,7 +53,8 @@ function fakeNotion({ properties = { Name: { type: 'title' } } } = {}) {
     const page = path.match(/^\/pages\/(.+)$/)?.[1];
     if (init.method === 'PATCH' && page) {
       if (!pages.has(page)) return reply(404, {});
-      pages.set(page, { properties: body.properties });
+      if (body.in_trash) pages.delete(page);
+      else pages.set(page, { properties: body.properties });
       return reply(200, { id: page });
     }
     return reply(400, {});
@@ -134,6 +135,22 @@ test('sync sets up columns, creates, skips unchanged, updates and recreates dele
     fake.calls.some(call => call.method === 'DELETE' || (/^\/pages\/[^/]+$/.test(call.path) && call.method === 'GET')),
     false
   );
+});
+
+test('records deleted locally are moved to the Notion trash once', async () => {
+  const fake = fakeNotion(),
+    state = new Map();
+  let result = await syncApplications([row('a'), row('b')], state, client(fake));
+  result.saved.forEach(entry => state.set(entry.jobId, entry));
+  const gone = state.get('b').pageId;
+  result = await syncApplications([row('a')], state, client(fake));
+  assert.deepEqual([result.archived, result.removed, result.failed.length], [1, ['b'], 0]);
+  assert.equal(fake.pages.has(gone), false);
+  assert.ok(fake.calls.some(call => call.path === `/pages/${gone}` && call.body?.in_trash === true));
+  // Already removed in Notion: still cleared locally, not reported as a failure.
+  state.set('c', { pageId: 'missing-page', hash: 'x' });
+  result = await syncApplications([row('a')], state, client(fake));
+  assert.deepEqual([result.removed.includes('c'), result.failed.length], [true, 0]);
 });
 
 test('a page found by key is updated, duplicates fail that row only, bad columns stop the sync', async () => {

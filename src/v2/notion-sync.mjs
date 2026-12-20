@@ -158,13 +158,21 @@ export class NotionApplications {
     });
     return { pageId: page.id, created: true };
   }
+  // Move a page to Notion's trash; one already gone counts as done.
+  async archive(pageId) {
+    try {
+      await this.request('PATCH', `/pages/${pageId}`, { in_trash: true });
+    } catch (error) {
+      if (!/HTTP 404/.test(error.message)) throw error;
+    }
+  }
 }
 
 // Push every record whose content changed since the last sync. `state` maps jobId to
 // { pageId, hash } from earlier runs; the result carries the entries to save.
 export async function syncApplications(rows, state, client) {
   await client.prepare();
-  const result = { created: 0, updated: 0, unchanged: 0, failed: [], saved: [] };
+  const result = { created: 0, updated: 0, unchanged: 0, archived: 0, failed: [], saved: [], removed: [] };
   for (const row of rows) {
     const properties = applicationProperties(row),
       hash = sha256Json(properties),
@@ -179,6 +187,18 @@ export async function syncApplications(rows, state, client) {
       result.saved.push({ jobId: row.jobId, pageId, hash });
     } catch (error) {
       result.failed.push({ jobId: row.jobId, company: row.company, title: row.title, message: error.message });
+    }
+  }
+  // Records deleted locally leave their Notion page behind; move those pages to the trash.
+  const current = new Set(rows.map(row => row.jobId));
+  for (const [jobId, { pageId }] of state) {
+    if (current.has(jobId)) continue;
+    try {
+      await client.archive(pageId);
+      result.archived++;
+      result.removed.push(jobId);
+    } catch (error) {
+      result.failed.push({ jobId, company: '', title: '', message: error.message });
     }
   }
   return result;

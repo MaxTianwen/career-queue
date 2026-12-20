@@ -2198,6 +2198,10 @@ export class WorkspaceStore {
     );
     for (const row of saved) upsert.run(owner, row.jobId, row.pageId, row.hash, this.now());
   }
+  removeNotionSync(owner, jobIds) {
+    const remove = this.db.prepare('DELETE FROM notion_sync WHERE user_id=? AND job_id=?');
+    for (const jobId of jobIds) remove.run(owner, jobId);
+  }
   setApplicationChannel(owner, id, input) {
     this.job(owner, id);
     if (!['unknown', 'employer', 'both', 'school-only', 'linkedin'].includes(input.channel))

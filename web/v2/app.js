@@ -442,11 +442,13 @@ async function enter(session) {
   void showResumeBindings();
   void backgroundRead('#notice', () =>
     readView('basics', async current => {
-      const [rows, files, resume, registration] = await Promise.all([
+      const admin = account.role === 'admin';
+      const [rows, files, resume, registration, backup] = await Promise.all([
         api('/api/jobs'),
         api('/api/files'),
         api('/api/resume'),
-        account.role === 'admin' ? api('/api/registration') : null
+        admin ? api('/api/registration') : null,
+        admin ? api('/api/backup') : null
       ]);
       if (captured !== epoch || !current()) return;
       jobs = rows;
@@ -458,6 +460,7 @@ async function enter(session) {
         $('#admin-form').elements.registrationOpen.value = String(registration.registrationOpen);
         $('#account-management').hidden = !registration.securityVersion;
       }
+      if (backup) $('#backup-status').textContent = backupText(backup);
       const draft = jobs.find(job => job.id === draftMemo.get());
       if (draft && document.body.dataset.view === 'recommendations' && !jobDirty()) openPreparation(draft);
     })
@@ -522,6 +525,11 @@ $('#password-form').addEventListener('submit', event => {
     }
   });
 });
+function backupText({ enabled, count, lastBackup }) {
+  if (!enabled) return '本次启动未开启自动备份。';
+  const last = lastBackup ? new Date(lastBackup).toLocaleString() : '尚无';
+  return `数据备份：每天自动一次，保留最近 7 份自动备份。上次备份 ${last}，共 ${count} 份，位于 private/v2-backups。`;
+}
 $('#admin-form').addEventListener('submit', event => {
   event.preventDefault();
   action('#admin-status', async () => {
