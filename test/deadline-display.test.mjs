@@ -17,9 +17,9 @@ test('date precision retains whole Toronto day and never invents midnight or cou
  const row=deadlineEntries(job,new Date('2026-10-16T03:59:59Z'))[0];assert.equal(row.status,'今日截止');assert.equal(row.value,'2026-10-15');assert.equal(row.note,'仅日期');
  assert.equal(deadlineEntries(job,new Date('2026-10-16T04:00:00Z'))[0].status,'已截止');
 });
-test('school zone assumption and unresolved raw text remain explicit; closed status is independent',()=>{
+test('school deadlines are Toronto time without a zone note; unresolved raw text remains explicit; closed status is independent',()=>{
  const rows=deadlineEntries({schoolSources:[{schoolId:'1',row:{deadlineText:'Oct 15, 2026 05:00 PM',deadline:'2026-10-15T17:00:00-04:00'}},{schoolId:'2',row:{deadlineText:'TBD',sourceStatus:'Closed'}}]},now);
- assert.match(rows[0].note,/原文未标时区/);assert.match(rows[0].title,/-04:00/);assert.equal(rows[1].tone,'neutral');assert.equal(rows[1].value,'TBD');assert.match(rows[2].value,/已关闭/);assert.match(rows[0].label,/1/);assert.match(rows[1].label,/2/);
+ assert.equal(rows[0].note,'');assert.match(rows[0].title,/-04:00/);assert.equal(rows[1].tone,'neutral');assert.equal(rows[1].value,'TBD');assert.match(rows[2].value,/已关闭/);assert.match(rows[0].label,/1/);assert.match(rows[1].label,/2/);
 });
 test('visible deadlines are bold but missing neutral; concise publication retains detail and repost meaning',()=>{
  const previous=globalThis.document;globalThis.document=displayDocument();try{

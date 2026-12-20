@@ -1435,7 +1435,12 @@ export class WorkspaceStore {
         origin: this.fileOrigin(owner, file.id),
         ...this.fileKind(owner, file.id),
         deleteBlocked: this.fileUseReason(owner, file.id),
-        useKind: this.fileUseKind(owner, file.id)
+        useKind: this.fileUseKind(owner, file.id),
+        baselineTracks: this.db
+          .prepare('SELECT track FROM resume_track_baselines WHERE user_id=? AND file_id=? ORDER BY track')
+          .all(owner, file.id)
+          .map(row => row.track),
+        scoring: !!this.db.prepare('SELECT 1 FROM active_resume WHERE user_id=? AND file_id=?').get(owner, file.id)
       }))
       .filter(file => includeDeleted || file.deletedAt === null)
       .map(file => (file.deletedAt === null ? file : { ...file, purgeBlocked: this.filePurgeReason(owner, file.id) }));
@@ -1510,13 +1515,14 @@ export class WorkspaceStore {
     }[this.fileUseKind(owner, id)] ?? null;
   }
   // History that still reads the bytes keeps the file; it can stay in the trash instead.
+  // Migration receipts keep their own name/hash/version copy and never read the bytes, so they don't block.
   filePurgeReason(owner, id) {
     const reason = this.fileUseReason(owner, id);
     if (reason) return reason;
-    const history = this.fileHistoryReason(owner, id);
+    const history = this.fileHistoryReason(owner, id, { skip: ['migration_receipts'] });
     return history ? `${history.replace(/，归档后仍保留历史读取$/, '')}，为保留历史不能彻底删除，可继续留在回收站` : null;
   }
-  fileHistoryReason(owner, id) {
+  fileHistoryReason(owner, id, { skip = [] } = {}) {
     if (
       this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='offline_results'").get() &&
       this.db
@@ -1536,7 +1542,8 @@ export class WorkspaceStore {
       ['offline_packets', '离线任务包']
     ]) {
       // offline_packets is created by the offline exchange, which not every store has started.
-      if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)) continue;
+      if (skip.includes(table) || !this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table))
+        continue;
       if (
         this.db
           .prepare(`SELECT * FROM ${table} WHERE user_id=?`)

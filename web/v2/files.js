@@ -106,7 +106,17 @@ export function renderFiles(
         }
       }
     } else {
-      if (file.kind === 'resume') button('解析并查看', () => parse(file));
+      // Parsing is the first step of choosing a scoring baseline; say so on the button.
+      if (file.kind === 'resume') button('设为基准简历', () => parse(file));
+      const roles = [
+        ...(file.baselineTracks || []).map(track => (track === 'cs' ? 'CS' : 'Data') + ' 基准'),
+        ...(file.scoring ? ['旧版评分简历'] : [])
+      ];
+      if (roles.length) {
+        const tags = node('span', '', 'file-roles');
+        tags.append(...roles.map(role => node('span', role, 'file-role')));
+        name.after(tags);
+      }
       button('下载', () => download(file));
       if ((file.kind || 'unknown') === 'unknown' && classify) {
         if (file.kindConflict) text.append(node('small', '历史中同时用于简历和求职信；保留历史，不自动归类。'));
