@@ -1964,3 +1964,119 @@ body.signed-in > footer {
   padding: 4px 10px;
   font-size: 14px;
 }
+
+/* 本周要做 */
+.week-agenda {
+  margin: 0 0 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.week-agenda h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.week-agenda ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.week-item {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 4px 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.week-item:hover,
+.week-item:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.week-item[data-overdue='true'] .week-when {
+  color: #b42318;
+  font-weight: 600;
+}
+.week-when,
+.week-next {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* 看板 */
+.application-board {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(180px, 1fr));
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.board-column {
+  min-height: 160px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.board-column[data-over='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.board-column h3 {
+  margin: 2px 4px 10px;
+  font-size: 15px;
+}
+.board-cards {
+  display: grid;
+  gap: 8px;
+}
+.board-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  justify-items: start;
+  align-content: start;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: grab;
+}
+.board-card strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.board-card:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.board-company,
+.board-due {
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .application-board {
+    grid-template-columns: repeat(5, 78vw);
+    scroll-snap-type: x mandatory;
+  }
+  .board-column {
+    scroll-snap-align: start;
+  }
+}

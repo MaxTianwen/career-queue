@@ -36,6 +36,7 @@ Document parsing, generation, preview and the full integration tests need Python
 - Each application records company, title, official posting link, location, term, salary (when given) and the date applied.
 - Track progress such as OA, interview, offer or rejection; after 30 days without news the record asks you to follow up.
 - School-portal, employer-site and LinkedIn Easy Apply applications are recorded separately. Add a LinkedIn posting by hand with its link and it is tracked as LinkedIn Easy Apply; nothing is read from LinkedIn automatically.
+- View records as cards, a table or a board (submitted / OA / interview / offer / ended). Dragging a card to OA, interview or offer records that stage for today. A "本周要做" (this week) panel lists deadlines in the next seven days, overdue ones first, plus applications waiting for a follow-up.
 - Export everything to Excel (`.xlsx`): a "申请记录" (applications) sheet and a "进展时间线" (progress timeline) sheet.
 - Optional one-way sync to Notion (administrator only): "同步到 Notion" creates or updates one Notion row per application, keyed by the local record. Only changed rows are pushed, and a record deleted locally has its Notion row moved to the Notion trash. Nothing is read back from Notion; the local database stays the source of truth. Setup: create a Notion integration, create an empty database and share it with the integration, then set `NOTION_TOKEN` and `NOTION_APPLICATIONS_DATABASE_ID` in `.env` (see `.env.example`). Missing columns are added on the first sync.
 

@@ -1,4 +1,5 @@
 import { safeHref } from './safe-url.js';
+import { channelLabel } from './requirements.js';
 
 // Stages after a real submission; mirrors src/v2/application-tracking.mjs.
 export const STAGE_OPTIONS = [
@@ -183,7 +184,7 @@ export function openTrackingDialog(row, { api, action, localDate, onSaved }) {
   timeline.append(el('h3', '进展时间线'));
   const list = el('ol');
   for (const s of row.submissions || [])
-    list.append(el('li', `${s.date || '日期未知'} · 已提交（${s.channel === 'school' ? '学校' : '官网'}）`));
+    list.append(el('li', `${s.date || '日期未知'} · 已提交（${channelLabel(s.channel)}）`));
   for (const event of t.events) {
     const item = el('li');
     item.append(el('span', `${event.date} · ${event.label}${event.note ? ' · ' + event.note : ''}`, 'tracking-event'));

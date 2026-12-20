@@ -36,6 +36,7 @@ npm run start:v2
 - 每条申请都会记录公司、职位、官网链接、地点、学期、薪资（如有）和投递日期。
 - 可记录 OA、面试、Offer、拒信等进展；超过 30 天没有动静会提示跟进。
 - 学校、官网和 LinkedIn Easy Apply 三个渠道分别记录。手动添加职位时贴 LinkedIn 链接，会自动按 LinkedIn Easy Apply 跟踪；不会自动读取 LinkedIn 上的任何内容。
+- 申请记录支持卡片、列表和看板（已提交 / 测评 / 面试 / Offer / 已结束）三种视图；把卡片拖到测评、面试或 Offer 列，会按今天的日期记录该阶段。顶部"本周要做"列出 7 天内到期的截止（已过期的排最前）和待跟进的申请。
 - 可一键导出 Excel（`.xlsx`），包含"申请记录"和"进展时间线"两个工作表。
 - 可选：单向同步到 Notion（仅管理员）。点"同步到 Notion"，每条申请在 Notion 中对应一行，按本地记录新增或更新；只推送有变化的记录；本地删除的记录，其 Notion 行会被移到 Notion 回收站。不从 Notion 读回，本地数据库始终为准。配置：在 Notion 创建一个集成，新建一个空数据库并分享给该集成，然后在 `.env` 填写 `NOTION_TOKEN` 和 `NOTION_APPLICATIONS_DATABASE_ID`（见 `.env.example`）。首次同步会自动补齐缺少的字段。
 

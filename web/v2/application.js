@@ -1,3 +1,4 @@
+import { renderBoard, renderWeek } from './application-board.js';
 import { applicationCells, renderApplicationTable, statusChannel, statusText } from './application-table.js';
 import {
   dueLabel,
@@ -72,19 +73,28 @@ export function applicationWorkspace({
   displayControls.setAttribute('role', 'group');
   displayControls.setAttribute('aria-label', '申请记录显示方式');
   const tableHost = el('div', ''),
+    boardHost = el('div', ''),
+    weekHost = el('section', ''),
     historyHost = el('div', '');
   tableHost.id = 'applications-table';
+  boardHost.id = 'applications-board';
+  boardHost.className = 'application-board';
+  weekHost.id = 'applications-week';
+  weekHost.className = 'week-agenda';
+  weekHost.hidden = true;
   historyHost.id = 'applications-history';
-  $('#applications-tab').append(tableHost, historyHost);
+  $('#applications-tab').append(tableHost, boardHost, historyHost);
   const displayButtons = [];
   const display = () => {
-    $('#applications-list').hidden = displayMode === 'table';
+    $('#applications-list').hidden = displayMode !== 'cards';
     tableHost.hidden = displayMode !== 'table';
+    boardHost.hidden = displayMode !== 'board';
     for (const [b, value] of displayButtons) b.setAttribute('aria-pressed', String(displayMode === value));
   };
   for (const [value, label] of [
     ['cards', '卡片'],
-    ['table', '列表']
+    ['table', '列表'],
+    ['board', '看板']
   ]) {
     const b = el('button', label);
     b.type = 'button';
@@ -101,6 +111,7 @@ export function applicationWorkspace({
   trackerHost.id = 'applications-tracker';
   trackerHost.className = 'tracking-bar';
   $('#applications-tab').insertBefore(trackerHost, displayControls);
+  $('#applications-tab').insertBefore(weekHost, trackerHost);
   let allRows = [],
     allWithdrawn = [],
     trackerState = { group: 'all', query: '' };
@@ -1331,6 +1342,23 @@ export function applicationWorkspace({
         `已同步到 Notion：新增 ${result.created}，更新 ${result.updated}，未变 ${result.unchanged}${result.archived ? `，移入回收站 ${result.archived}` : ''}${failed}。`;
     });
   }
+  // Board drag: record the new stage as of today; the timeline keeps it and it can be undone there.
+  function moveStage(row, stage) {
+    action('#tracking-export-status', async () => {
+      await api(`/api/jobs/${row.jobId}/stage-events`, {
+        method: 'POST',
+        value: {
+          stage,
+          date: localDate(),
+          note: '',
+          requestId: crypto.randomUUID(),
+          timezoneOffset: new Date().getTimezoneOffset()
+        }
+      });
+      await records();
+      $('#tracking-export-status').textContent = `已记录：${row.company} · ${row.title} 进入新阶段。`;
+    });
+  }
   function exportRecords() {
     action('#tracking-export-status', async () => {
       await downloadFile({ path: '/api/applications/export.xlsx', name: '申请记录.xlsx' });
@@ -1358,6 +1386,8 @@ export function applicationWorkspace({
     $('#applications-list').replaceChildren();
     historyHost.replaceChildren();
     renderApplicationTable(tableHost, rows, chooseJob, { track, today, total: allRows.length });
+    renderBoard(boardHost, rows, { today, track, onMove: moveStage });
+    renderWeek(weekHost, allRows, { today, track });
     display();
     for (const channel of ['all']) {
       const group = document.createElement('section');
