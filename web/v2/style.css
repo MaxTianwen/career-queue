@@ -1302,6 +1302,18 @@ body.signed-in > footer {
 .file-delete-confirm button {
   margin: 4px 8px 4px 0;
 }
+.file-row .actions button.danger:not(:disabled) {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.file-delete-confirm.danger {
+  border-color: var(--danger);
+}
+.file-delete-confirm.danger button:last-child {
+  color: #fff;
+  background: var(--danger);
+  border-color: var(--danger);
+}
 
 .offline-jd-body {
   white-space: pre-wrap;

@@ -298,7 +298,7 @@ export function mountFilters(container, onChange, { schoolOnly = false, country 
   if (publication) {
     const scope = document.createElement('p');
     scope.className = 'muted opportunity-year-scope';
-    scope.textContent = '当前机会范围：2027年开始；开始年未知的职位保留，需核实。';
+    scope.textContent = '当前机会范围：2027 年 Summer / Fall 开始；只招 Winter 的已隐藏。开始学期未知的职位保留，需核实。';
     container.append(scope);
   }
   const search = document.createElement('label');
@@ -352,7 +352,6 @@ export function mountFilters(container, onChange, { schoolOnly = false, country 
       '开始学期',
       [
         ['', '所有学期'],
-        ['winter', 'Winter'],
         ['summer', 'Summer'],
         ['fall', 'Fall']
       ]

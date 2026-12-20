@@ -367,7 +367,23 @@ function drawFiles(files) {
         await api(`/api/files/${file.id}/restore`, { method: 'POST', value: {} });
         $('#file-status').textContent = '文件已还原。';
         await refreshFiles();
-      })
+      }),
+    purge: file =>
+      action('#file-status', async () => {
+        await api(`/api/files/${file.id}/purge`, {
+          method: 'POST',
+          value: { confirmed: true, name: file.name, sha256: file.sha256 }
+        });
+        $('#file-status').textContent = `已彻底删除「${file.name}」，存储空间已释放。`;
+        await refreshFiles();
+      }),
+    deactivate: () => $('#clear-resume').click(),
+    unbind: () => {
+      const controls = $('#resume-binding-controls');
+      controls.open = true;
+      controls.scrollIntoView({ block: 'center' });
+      $('#file-status').textContent = '请在“管理基准绑定”中解除这份简历的 CS/Data 基准或单岗绑定，然后再删除。';
+    }
   });
 }
 $('#toggle-file-trash').addEventListener('click', () =>

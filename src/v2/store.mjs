@@ -1434,9 +1434,11 @@ export class WorkspaceStore {
         deletedAt: trash.find(t => t.file_id === file.id)?.deleted_at ?? null,
         origin: this.fileOrigin(owner, file.id),
         ...this.fileKind(owner, file.id),
-        deleteBlocked: this.fileUseReason(owner, file.id)
+        deleteBlocked: this.fileUseReason(owner, file.id),
+        useKind: this.fileUseKind(owner, file.id)
       }))
-      .filter(file => includeDeleted || file.deletedAt === null);
+      .filter(file => includeDeleted || file.deletedAt === null)
+      .map(file => (file.deletedAt === null ? file : { ...file, purgeBlocked: this.filePurgeReason(owner, file.id) }));
   }
   fileKind(owner, id) {
     const roles = new Set();
@@ -1492,15 +1494,27 @@ export class WorkspaceStore {
       return { kind: 'generated', label: '本机生成稿' };
     return { kind: 'uploaded', label: '上传原件' };
   }
-  fileUseReason(owner, id) {
+  fileUseKind(owner, id) {
     if (
       this.db.prepare('SELECT 1 FROM resume_track_baselines WHERE user_id=? AND file_id=?').get(owner, id) ||
       this.db.prepare('SELECT 1 FROM job_resume_overrides WHERE user_id=? AND file_id=?').get(owner, id)
     )
-      return 'CS/Data基准或单岗原件仍在使用，请先解除绑定';
-    if (this.db.prepare('SELECT 1 FROM active_resume WHERE user_id=? AND file_id=?').get(owner, id))
-      return '当前评分简历：请先停用，再移入回收站';
+      return 'binding';
+    if (this.db.prepare('SELECT 1 FROM active_resume WHERE user_id=? AND file_id=?').get(owner, id)) return 'active';
     return null;
+  }
+  fileUseReason(owner, id) {
+    return {
+      binding: 'CS/Data基准或单岗原件仍在使用，请先解除绑定',
+      active: '当前评分简历：请先停用，再移入回收站'
+    }[this.fileUseKind(owner, id)] ?? null;
+  }
+  // History that still reads the bytes keeps the file; it can stay in the trash instead.
+  filePurgeReason(owner, id) {
+    const reason = this.fileUseReason(owner, id);
+    if (reason) return reason;
+    const history = this.fileHistoryReason(owner, id);
+    return history ? `${history.replace(/，归档后仍保留历史读取$/, '')}，为保留历史不能彻底删除，可继续留在回收站` : null;
   }
   fileHistoryReason(owner, id) {
     if (
@@ -1518,8 +1532,11 @@ export class WorkspaceStore {
       ['migration_receipts', '历史迁入记录'],
       ['question_drafts', '申请问答'],
       ['question_history', '申请问答历史'],
-      ['application_preparation', '申请准备记录']
+      ['application_preparation', '申请准备记录'],
+      ['offline_packets', '离线任务包']
     ]) {
+      // offline_packets is created by the offline exchange, which not every store has started.
+      if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)) continue;
       if (
         this.db
           .prepare(`SELECT * FROM ${table} WHERE user_id=?`)
@@ -1558,6 +1575,27 @@ export class WorkspaceStore {
       }
       this.db.exec('COMMIT');
       return { id, deleted: true };
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  // Permanent delete: only from the trash, after the name and hash are confirmed again.
+  purgeFile(owner, id, input) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const file = this.file(owner, id, { includeDeleted: true });
+      if (input.confirmed !== true || input.name !== file.name || input.sha256 !== file.sha256)
+        fail(409, '请核对文件名后确认彻底删除');
+      if (!this.db.prepare('SELECT 1 FROM file_trash WHERE user_id=? AND file_id=?').get(owner, id))
+        fail(409, '请先移入回收站，再彻底删除');
+      const reason = this.filePurgeReason(owner, id);
+      if (reason) fail(409, reason);
+      for (const table of ['resume_text', 'pdf_reviews', 'file_kinds', 'file_trash'])
+        this.db.prepare(`DELETE FROM ${table} WHERE user_id=? AND file_id=?`).run(owner, id);
+      this.db.prepare('DELETE FROM files WHERE user_id=? AND id=?').run(owner, id);
+      this.db.exec('COMMIT');
+      return { id, purged: true };
     } catch (error) {
       this.db.exec('ROLLBACK');
       throw error;

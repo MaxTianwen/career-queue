@@ -1,5 +1,5 @@
 import { OfflineExchange } from './offline-exchange.mjs';
-import { inOpportunityYear } from '../start-terms.mjs';
+import { inOpportunityScope } from '../start-terms.mjs';
 import { EmailAccounts } from './email-accounts.mjs';
 import { schoolCapture } from './school-capture.mjs';
 import { browserFillBridge } from './browser-fill.mjs';
@@ -411,7 +411,7 @@ export function workspaceServer({
           return json(
             res,
             200,
-            store.pendingSchoolOpportunities(owner).filter(item => inOpportunityYear({ ...item.facts, ...item.row }))
+            store.pendingSchoolOpportunities(owner).filter(item => inOpportunityScope({ ...item.facts, ...item.row }))
           );
         if (path === '/api/school/opportunities' && req.method === 'POST')
           return json(res, 200, store.confirmSchoolOpportunities(owner, await input()));
@@ -698,7 +698,7 @@ export function workspaceServer({
         if (path === '/api/recommendations' && req.method === 'GET') {
           const view = cachedView(owner, 'recommendations', () => {
             const { discoveryHistory, ...catalogue } = store.catalogue();
-            const data = { ...catalogue, jobs: store.pendingOpportunities(owner).filter(job => inOpportunityYear(job)) },
+            const data = { ...catalogue, jobs: store.pendingOpportunities(owner).filter(job => inOpportunityScope(job)) },
               preferences = store.preferences(owner),
               scoreCache = {};
             return {
@@ -763,7 +763,7 @@ export function workspaceServer({
         const fileKind = path.match(/^\/api\/files\/([a-f0-9-]{36})\/kind$/);
         if (fileKind && req.method === 'PUT')
           return json(res, 200, store.setFileKind(owner, fileKind[1], (await input()).kind));
-        const fileAction = path.match(/^\/api\/files\/([a-f0-9-]{36})\/(trash|restore)$/);
+        const fileAction = path.match(/^\/api\/files\/([a-f0-9-]{36})\/(trash|restore|purge)$/);
         if (fileAction && req.method === 'POST') {
           const value = await input();
           return json(
@@ -771,7 +771,9 @@ export function workspaceServer({
             200,
             fileAction[2] === 'trash'
               ? store.trashFile(owner, fileAction[1], value)
-              : store.restoreFile(owner, fileAction[1])
+              : fileAction[2] === 'purge'
+                ? store.purgeFile(owner, fileAction[1], value)
+                : store.restoreFile(owner, fileAction[1])
           );
         }
         if (path === '/api/files' && req.method === 'GET') return json(res, 200, store.files(owner));
