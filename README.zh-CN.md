@@ -18,6 +18,8 @@ npm run start:v2
 
 服务运行时每天自动备份一次数据库到 `private/v2-backups/`，保留最近 7 份自动备份；`npm run backup:v2` 生成的手动备份不会被删除。管理员面板显示上次备份时间。
 
+界面跟随系统的浅色/深色设置。颜色统一定义在 `web/v2/editorial.css` 开头的一组 CSS 变量里，深色模式在文件末尾覆盖这组变量。
+
 文档读取、生成、预览和完整集成测试需要 Python：在本机私有文件 `private/v2-local/runtime.json` 中把 `python` 设为已安装 Python 的绝对路径，例如 `{"python":"C:/path/to/python.exe"}`。依赖可用 `python -m pip install -r scripts/requirements-test.txt` 安装。本机 Word 生成和重新排版需要 Microsoft Word。完整测试还包含旧版文档流程，需要在 `private/resume-templates/templates.json` 中配置同样的 `python` 字段。两个配置文件都不提交；已有文件请保留其他字段。
 
 ## 功能
