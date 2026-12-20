@@ -90,7 +90,7 @@ export function mountView(list, key, redraw) {
     table.append(caption);
     const head = document.createElement('thead'),
       header = document.createElement('tr');
-    for (const title of ['公司 / 职位', '地点', '学期 / 时长 / 发布 / 来源', '申请操作与详情']) {
+    for (const title of ['公司 / 职位', '地点', '学期 / 时长 / 发布 / 来源', '匹配分', '申请操作与详情']) {
       const th = document.createElement('th');
       th.scope = 'col';
       th.textContent = title;
@@ -103,7 +103,7 @@ export function mountView(list, key, redraw) {
       const row = document.createElement('tr');
       if (card.dataset?.jobId) row.setAttribute('data-job-id', card.dataset.jobId);
       if (card.classList.contains('school-opportunity')) row.className = 'school-opportunity';
-      const cells = ['公司 / 职位', '地点', '学期 / 时长 / 发布 / 来源', '申请操作与详情'].map(label => {
+      const cells = ['公司 / 职位', '地点', '学期 / 时长 / 发布 / 来源', '匹配分', '申请操作与详情'].map(label => {
         const cell = document.createElement('td');
         cell.setAttribute('data-label', label);
         return cell;
@@ -113,11 +113,11 @@ export function mountView(list, key, redraw) {
           ? 0
           : child.matches('.card-location')
             ? 1
-            : child.matches(
-                  '.fact-badges,.route-summary,.card-deadline,.card-publication,.card-freshness,.card-resume-selection'
-                )
+            : child.matches('.fact-badges,.route-summary,.card-deadline,.card-publication,.card-freshness')
               ? 2
-              : 3;
+              : child.matches('.card-resume-selection')
+                ? 3
+                : 4;
         cells[target].append(child);
       }
       row.append(...cells);
