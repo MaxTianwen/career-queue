@@ -66,22 +66,3 @@ export function classifyResume(job) {
     requiresChoice: ['mixed', 'unknown'].includes(track)
   };
 }
-
-export function selectResumeTrack(job, requested = 'auto') {
-  if (!['auto', 'cs', 'data'].includes(requested)) throw new Error('简历方向必须为 auto、cs 或 data');
-  const classification = classifyResume(job);
-  const track = requested === 'auto' ? classification.track : requested;
-  if (!['cs', 'data'].includes(track)) throw new Error('此岗位方向不明确，请选择 CS 或 Data 原始简历');
-  return { track, selection: requested === 'auto' ? 'automatic' : 'manual', classification };
-}
-
-export const resumeConstraints = Object.freeze({
-  preserveOriginalTemplate: true,
-  preserveLayout: true,
-  preserveFonts: true,
-  preserveFontSizes: true,
-  maxPages: 1,
-  shrinkToFit: false,
-  requireRenderedPageCheck: true,
-  requireSelectablePdfText: true
-});

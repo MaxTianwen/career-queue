@@ -43,27 +43,6 @@ export function installAliasTable(db) {
     'CREATE TABLE IF NOT EXISTS opportunity_aliases(alias_id TEXT PRIMARY KEY,canonical_id TEXT NOT NULL,approved_at TEXT NOT NULL,evidence TEXT NOT NULL)'
   );
 }
-export function installAliases(db, mappings) {
-  installAliasTable(db);
-  for (const m of mappings) {
-    const old = db.prepare('SELECT * FROM opportunity_aliases WHERE alias_id=?').get(m.alias_id);
-    if (old) {
-      if (old.canonical_id !== m.canonical_id || old.evidence !== m.evidence) throw Error('Alias approval conflict');
-      continue;
-    }
-    if (
-      m.alias_id === m.canonical_id ||
-      db.prepare('SELECT 1 FROM opportunity_aliases WHERE canonical_id=? OR alias_id=?').get(m.alias_id, m.canonical_id)
-    )
-      throw Error('Alias cycle or chain');
-    db.prepare('INSERT INTO opportunity_aliases VALUES(?,?,?,?)').run(
-      m.alias_id,
-      m.canonical_id,
-      m.approved_at,
-      m.evidence
-    );
-  }
-}
 export function removeAliases(db, mappings) {
   for (const m of mappings)
     db.prepare('DELETE FROM opportunity_aliases WHERE alias_id=? AND canonical_id=? AND evidence=?').run(

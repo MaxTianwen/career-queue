@@ -43,9 +43,6 @@ export function platform(url) {
   };
 }
 // Preserve season/year pairs from the strongest term source; never borrow a year across alternatives.
-export function termPairs(job) {
-  return startTerms(job);
-}
 const termLabels = f =>
   f.terms.length
     ? f.terms

@@ -1,11 +1,6 @@
 import { offlineExchangeUI } from './offline-exchange-ui.js';
 import { SUBMISSION_CHANNELS, channelLabel } from './requirements.js';
 // Foreground local preparation only. No model or application-submission requests.
-export function chooseBatchResume(job, sources) {
-  if (job.resumeSelection) return job.resumeSelection.file?.fileId || null;
-  const track = job.jobCategory?.primary === 'embedded' ? 'cs' : job.classification?.track;
-  return track === 'cs' ? sources.cs : track === 'data' ? sources.data : null;
-}
 export async function runBatchItems(items, work, alive = () => true) {
   for (const item of items) {
     if (!alive()) break;

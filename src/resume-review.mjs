@@ -116,22 +116,3 @@ export function reviewedPlan(draft, fresh, input, now = new Date()) {
     }
   };
 }
-
-export function manualReview(source, edits, version, fields = []) {
-  return {
-    schemaVersion: 1,
-    type: 'manual-edit',
-    parentVersion: version,
-    baseline: source.baseline,
-    jdHash: source.assessment?.jdHash || null,
-    createdAt: new Date().toISOString(),
-    rows: edits.map(e => ({
-      paragraph: e.paragraph,
-      original: fields.find(f => f.paragraph === e.paragraph)?.text ?? e.original,
-      proposed: e.text,
-      evidence: null,
-      status: '用户输入，事实与语义未自动核实'
-    })),
-    note: '手动修改不继承自动重排的事实保证；仍需本人重新核对，并预览最终 PDF。'
-  };
-}
