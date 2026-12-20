@@ -5,7 +5,8 @@ import { publication, workModeChoices } from '../web/job-facts.js';
 
 export const TARGET_TERMS = new Set(['Winter 2027', 'Summer 2027', 'Fall 2027']);
 const PREFERRED = /\b(toronto|north york|scarborough|markham|vaughan|richmond hill)\b/i;
-const GTA = /\b(toronto|north york|scarborough|markham|vaughan|richmond hill|etobicoke|mississauga|brampton|caledon|oakville|burlington|milton|halton hills|pickering|ajax|whitby|oshawa|clarington|uxbridge|scugog|brock|aurora|newmarket|king|whitchurch.stouffville|east gwillimbury|georgina|gta|greater toronto area)\b/i;
+const GTA =
+  /\b(toronto|north york|scarborough|markham|vaughan|richmond hill|etobicoke|mississauga|brampton|caledon|oakville|burlington|milton|halton hills|pickering|ajax|whitby|oshawa|clarington|uxbridge|scugog|brock|aurora|newmarket|king|whitchurch.stouffville|east gwillimbury|georgina|gta|greater toronto area)\b/i;
 const clean = value => String(value ?? '').trim();
 const normalized = value => clean(value).toLowerCase().replace(/\s+/g, ' ');
 
@@ -24,37 +25,62 @@ export function canonicalUrl(value) {
 }
 
 export function normalizeJob(input, { schoolId } = {}) {
-  if (schoolId && (typeof schoolId !== 'string' || input.jdSource !== 'school' || input.url)) throw new Error('学校正文身份无效');
+  if (schoolId && (typeof schoolId !== 'string' || input.jdSource !== 'school' || input.url))
+    throw new Error('学校正文身份无效');
   for (const field of ['company', 'title', ...(schoolId ? [] : ['url']), 'jd']) {
     if (typeof input[field] !== 'string' || !input[field].trim()) throw new Error(`缺少 ${field}`);
   }
-  const job = { ...input, ...extractDeadline(input), company: clean(input.company), title: clean(input.title), url: schoolId ? null : canonicalUrl(input.url) };
+  const job = {
+    ...input,
+    ...extractDeadline(input),
+    company: clean(input.company),
+    title: clean(input.title),
+    url: schoolId ? null : canonicalUrl(input.url)
+  };
   job.term = clean(input.term) || 'Unknown';
   job.location = clean(input.location) || 'Unknown';
   job.workMode = input.workMode ?? 'unknown';
   if (!['remote', 'hybrid', 'onsite', 'unknown'].includes(job.workMode)) throw new Error('workMode 无效');
-  for (const field of ['isIntern', 'relevant', 'paid', 'meetsMinimumWage', 'inGta', 'remoteEligible', 'citizenOnly', 'graduateOnly', 'coverLetterRequired']) {
-    if (input[field] != null && typeof input[field] !== 'boolean') throw new Error(`${field} 必须是 true / false / null`);
+  for (const field of [
+    'isIntern',
+    'relevant',
+    'paid',
+    'meetsMinimumWage',
+    'inGta',
+    'remoteEligible',
+    'citizenOnly',
+    'graduateOnly',
+    'coverLetterRequired'
+  ]) {
+    if (input[field] != null && typeof input[field] !== 'boolean')
+      throw new Error(`${field} 必须是 true / false / null`);
   }
   if (input.durationMonths != null && (!Number.isFinite(input.durationMonths) || input.durationMonths <= 0)) {
     throw new Error('durationMonths 必须是正数或 null');
   }
   job.salary = clean(input.salary) || '未披露';
-  const identity = schoolId ? `tmu:${schoolId}` : input.requisitionId
-    ? `${normalized(job.company)}|${normalized(input.requisitionId)}`
-    : job.url;
-  job.key = createHash('sha256').update(`${identity}|${normalized(job.term)}`).digest('hex').slice(0, 24);
+  const identity = schoolId
+    ? `tmu:${schoolId}`
+    : input.requisitionId
+      ? `${normalized(job.company)}|${normalized(input.requisitionId)}`
+      : job.url;
+  job.key = createHash('sha256')
+    .update(`${identity}|${normalized(job.term)}`)
+    .digest('hex')
+    .slice(0, 24);
   return job;
 }
 
 export function evaluateJob(job, now = new Date()) {
-  const reject = [], review = [];
+  const reject = [],
+    review = [];
   if (job.isIntern === false) reject.push('明确不是 co-op / intern');
   else if (job.isIntern !== true) review.push('核实是否 co-op / intern');
   if (job.relevant === false) reject.push('明确不属于 Software / Data / Hybrid 等相关方向');
   else if (job.relevant !== true) review.push('核实岗位方向');
   if (job.term === 'Unknown') review.push('核实是否 Winter / Summer / Fall 2027 入职');
-  else if (!TARGET_TERMS.has(job.term) && job.term !== 'Summer/Fall 2027') reject.push('不属于 Winter / Summer / Fall 2027 入职批次');
+  else if (!TARGET_TERMS.has(job.term) && job.term !== 'Summer/Fall 2027')
+    reject.push('不属于 Winter / Summer / Fall 2027 入职批次');
   if (job.paid === false) reject.push('明确无薪');
   else if (job.paid !== true) review.push('薪资未确认；未披露不等于无薪');
   if (job.meetsMinimumWage === false) reject.push('已核实低于适用最低工资');
@@ -92,25 +118,42 @@ export function evaluateJob(job, now = new Date()) {
 }
 
 export function comparePreference(a, b) {
-  return Number(PREFERRED.test(b.location)) - Number(PREFERRED.test(a.location))
-    || Number(b.durationMonths >= 8) - Number(a.durationMonths >= 8);
+  return (
+    Number(PREFERRED.test(b.location)) - Number(PREFERRED.test(a.location)) ||
+    Number(b.durationMonths >= 8) - Number(a.durationMonths >= 8)
+  );
 }
 
 export function newRecord(job, now = new Date()) {
-  return { ...job, ...evaluateJob(job, now), status: 'Queue', applicationDate: null,
-    nextStep: '人工查看后指定处理', notes: '', materials: null, firstSeen: now.toISOString(), lastSeen: now.toISOString() };
+  return {
+    ...job,
+    ...evaluateJob(job, now),
+    status: 'Queue',
+    applicationDate: null,
+    nextStep: '人工查看后指定处理',
+    notes: '',
+    materials: null,
+    firstSeen: now.toISOString(),
+    lastSeen: now.toISOString()
+  };
 }
 
 export function markReady(record, materials) {
   if (!['Queue', '待提交'].includes(record.status)) throw new Error('已投递记录不能退回待提交');
   if (!materials?.resume) throw new Error('缺少简历 PDF，保留 Queue');
-  if (record.coverLetterRequired === true && !materials.coverLetter) throw new Error('岗位要求 Cover Letter，材料尚未齐全');
+  if (record.coverLetterRequired === true && !materials.coverLetter)
+    throw new Error('岗位要求 Cover Letter，材料尚未齐全');
   return { ...record, materials, status: '待提交', applicationDate: null, nextStep: '检查材料并手动提交申请' };
 }
 
 export function validateApplicationDate(date, now = new Date()) {
   const today = torontoDate(now);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date || date > today) {
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') ||
+    Number.isNaN(Date.parse(date)) ||
+    new Date(date).toISOString().slice(0, 10) !== date ||
+    date > today
+  ) {
     throw new Error('请填写真实投递日期 YYYY-MM-DD，不能是未来日期');
   }
   return date;
@@ -125,6 +168,17 @@ export function markSubmitted(record, date, confirmed, now = new Date(), receipt
   if (record.status !== '待提交') throw new Error('只有待提交记录可以确认投递');
   validateApplicationDate(date, now);
   if (typeof receipt !== 'string' || receipt.length > 1000) throw new Error('回执说明不得超过 1000 字');
-  return { ...record, status: '已投递', applicationDate: date, nextStep: '等待回复',
-    externalSubmission: { date, confirmedAt: now.toISOString(), receipt: receipt.trim(), assessmentContext: structuredClone(assessmentContext), materials: submissionMaterials(record) } };
+  return {
+    ...record,
+    status: '已投递',
+    applicationDate: date,
+    nextStep: '等待回复',
+    externalSubmission: {
+      date,
+      confirmedAt: now.toISOString(),
+      receipt: receipt.trim(),
+      assessmentContext: structuredClone(assessmentContext),
+      materials: submissionMaterials(record)
+    }
+  };
 }

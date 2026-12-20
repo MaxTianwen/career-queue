@@ -69,9 +69,7 @@ function submissionDate(value, now, timezoneOffset) {
   if (timezoneOffset !== undefined && (!Number.isInteger(timezoneOffset) || Math.abs(timezoneOffset) > 840))
     fail(400, '本地时区偏移不正确');
   const today =
-    timezoneOffset === undefined
-      ? torontoDate(now)
-      : new Date(now - timezoneOffset * 60000).toISOString().slice(0, 10);
+    timezoneOffset === undefined ? torontoDate(now) : new Date(now - timezoneOffset * 60000).toISOString().slice(0, 10);
   const date = textField(value, 10, true);
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
@@ -1499,10 +1497,12 @@ export class WorkspaceStore {
     return null;
   }
   fileUseReason(owner, id) {
-    return {
-      binding: 'CS/Data基准或单岗原件仍在使用，请先解除绑定',
-      active: '当前评分简历：请先停用，再移入回收站'
-    }[this.fileUseKind(owner, id)] ?? null;
+    return (
+      {
+        binding: 'CS/Data基准或单岗原件仍在使用，请先解除绑定',
+        active: '当前评分简历：请先停用，再移入回收站'
+      }[this.fileUseKind(owner, id)] ?? null
+    );
   }
   // History that still reads the bytes keeps the file; it can stay in the trash instead.
   // Migration receipts keep their own name/hash/version copy and never read the bytes, so they don't block.
@@ -1510,7 +1510,9 @@ export class WorkspaceStore {
     const reason = this.fileUseReason(owner, id);
     if (reason) return reason;
     const history = this.fileHistoryReason(owner, id, { skip: ['migration_receipts'] });
-    return history ? `${history.replace(/，归档后仍保留历史读取$/, '')}，为保留历史不能彻底删除，可继续留在回收站` : null;
+    return history
+      ? `${history.replace(/，归档后仍保留历史读取$/, '')}，为保留历史不能彻底删除，可继续留在回收站`
+      : null;
   }
   fileHistoryReason(owner, id, { skip = [] } = {}) {
     if (
@@ -1644,10 +1646,7 @@ export class WorkspaceStore {
   file(owner, id, { includeDeleted = false } = {}) {
     const row = this.db.prepare('SELECT * FROM files WHERE user_id=? AND id=?').get(owner, id);
     if (!row) fail(404, '未找到这个文件');
-    if (
-      !includeDeleted &&
-      this.db.prepare('SELECT 1 FROM file_trash WHERE user_id=? AND file_id=?').get(owner, id)
-    )
+    if (!includeDeleted && this.db.prepare('SELECT 1 FROM file_trash WHERE user_id=? AND file_id=?').get(owner, id))
       fail(409, '文件在回收站，请先还原');
     return row;
   }
@@ -2654,7 +2653,9 @@ export class WorkspaceStore {
             const status = sources.get(source.id);
             if (!status || status.status === 'complete') return !status;
             // The boards source is many boards: keep only records from the boards that failed this time.
-            return source.id === 'boards' && Array.isArray(status.failedBoards) ? status.failedBoards.includes(job.boardId) : true;
+            return source.id === 'boards' && Array.isArray(status.failedBoards)
+              ? status.failedBoards.includes(job.boardId)
+              : true;
           })
         )
         .map(job => [job.id, { ...job, sourceUpdatedAt: job.sourceUpdatedAt || old.finishedAt || null, stale: true }])
@@ -2748,7 +2749,11 @@ export class WorkspaceStore {
   dataVersion() {
     if (this.db.isTransaction !== false) return null;
     // data_version moves when another connection to the same file commits.
-    return this.db.prepare('PRAGMA data_version').get().data_version + ':' + this.db.prepare('SELECT total_changes() n').get().n;
+    return (
+      this.db.prepare('PRAGMA data_version').get().data_version +
+      ':' +
+      this.db.prepare('SELECT total_changes() n').get().n
+    );
   }
   opportunities(owner) {
     const version = this.dataVersion(),

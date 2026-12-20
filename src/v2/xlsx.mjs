@@ -165,9 +165,7 @@ export function workbook(sheets) {
 const CHANNEL = { school: '学校', employer: '官网' };
 // Application records as a spreadsheet: one row per job, plus the stage timeline.
 export function applicationsWorkbook(rows) {
-  const sorted = [...rows].sort((a, b) =>
-    (b.tracking.appliedDate || '').localeCompare(a.tracking.appliedDate || '')
-  );
+  const sorted = [...rows].sort((a, b) => (b.tracking.appliedDate || '').localeCompare(a.tracking.appliedDate || ''));
   const records = sorted.map(row => {
     const t = row.tracking,
       f = t.facts;

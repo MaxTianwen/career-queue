@@ -106,7 +106,10 @@ const companyKey = value =>
 export const titleKey = value =>
   norm(String(value || '').replace(/\(\s*[A-Z]{2,6}\s*\)/g, ' '))
     .replace(/^new\s+/, '')
-    .replace(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/g, ' ')
+    .replace(
+      /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/g,
+      ' '
+    )
     .replace(/[[(]\s*(?:jr|r)?[\d-]{4,}\s*[\])]/g, ' ')
     .replace(/\s[-–]\s*(?:jr|r)?\d[\d-]{3,}\s*$/, ' ')
     .replace(/\b(?:winter|summer|fall|spring|20\d{2})\b/g, ' ')
@@ -119,14 +122,22 @@ const titleConflicts = (a, b) => identityConflicts(a, b).filter(field => field !
 // One employer posting can appear under several URLs (e.g. CIBC lists requisition 2621523 on
 // two Workday sites as _2621523 and _2621523-1). Same employer + same base requisition + same
 // title is one posting; keep the record with a full JD and remember the other links.
-const workdayRequisition = url => String(url || '').match(/\.myworkdayjobs\.com\/.*_([A-Za-z]*\d[\w]*?)(?:-\d+)?$/)?.[1] || '';
-const baseRequisition = job => String(job.requisitionId || workdayRequisition(job.url) || '').trim().replace(/-\d+$/, '').toLowerCase();
+const workdayRequisition = url =>
+  String(url || '').match(/\.myworkdayjobs\.com\/.*_([A-Za-z]*\d[\w]*?)(?:-\d+)?$/)?.[1] || '';
+const baseRequisition = job =>
+  String(job.requisitionId || workdayRequisition(job.url) || '')
+    .trim()
+    .replace(/-\d+$/, '')
+    .toLowerCase();
 export function collapseSamePostings(jobs) {
   const groups = new Map(),
     out = [];
   for (const job of jobs) {
     const req = baseRequisition(job),
-      key = req && companyKey(job.company) && titleKey(job.title) ? [companyKey(job.company), req, titleKey(job.title)].join('|') : '';
+      key =
+        req && companyKey(job.company) && titleKey(job.title)
+          ? [companyKey(job.company), req, titleKey(job.title)].join('|')
+          : '';
     if (!key) {
       out.push(job);
       continue;
@@ -137,7 +148,12 @@ export function collapseSamePostings(jobs) {
     }
     groups.get(key).push(job);
   }
-  const rank = job => [job.jd && job.fullJd !== false ? 0 : 1, job.stale ? 1 : 0, /-\d+$/.test(job.url) ? 1 : 0, job.url.length];
+  const rank = job => [
+    job.jd && job.fullJd !== false ? 0 : 1,
+    job.stale ? 1 : 0,
+    /-\d+$/.test(job.url) ? 1 : 0,
+    job.url.length
+  ];
   const better = (a, b) => {
     const x = rank(a),
       y = rank(b);
@@ -149,12 +165,20 @@ export function collapseSamePostings(jobs) {
     const group = groups.get(item);
     if (group.length === 1) return group[0];
     const keep = group.reduce((best, job) => (better(job, best) ? job : best));
-    const sources = [...new Map(group.flatMap(job => job.sources || (job.source ? [job.source] : [])).map(s => [s.id, s])).values()];
-    const aliasUrls = [...new Set([...(keep.aliasUrls || []), ...group.filter(job => job !== keep).flatMap(job => [job.url, ...(job.aliasUrls || [])])])].filter(url => url !== keep.url);
+    const sources = [
+      ...new Map(group.flatMap(job => job.sources || (job.source ? [job.source] : [])).map(s => [s.id, s])).values()
+    ];
+    const aliasUrls = [
+      ...new Set([
+        ...(keep.aliasUrls || []),
+        ...group.filter(job => job !== keep).flatMap(job => [job.url, ...(job.aliasUrls || [])])
+      ])
+    ].filter(url => url !== keep.url);
     return { ...keep, sources, aliasUrls };
   });
 }
-const postingKey = job => companyKey(job.company) && titleKey(job.title) ? companyKey(job.company) + '|' + titleKey(job.title) : '';
+const postingKey = job =>
+  companyKey(job.company) && titleKey(job.title) ? companyKey(job.company) + '|' + titleKey(job.title) : '';
 // Personal read projection only: never copy a school's private rows into the global catalogue.
 export function unifiedOpportunities(owner, catalogue, schools, saved) {
   // Parse each saved link once instead of once per catalogue job.
@@ -177,7 +201,8 @@ export function unifiedOpportunities(owner, catalogue, schools, saved) {
         .map(({ s }) => s.id);
     })()
   }));
-  const schoolKeys = new Map(), publicKeys = new Map();
+  const schoolKeys = new Map(),
+    publicKeys = new Map();
   for (const item of schools) {
     const key = postingKey(item.officialFacts || item.row);
     if (key) schoolKeys.set(key, (schoolKeys.get(key) || 0) + 1);
@@ -209,7 +234,9 @@ export function unifiedOpportunities(owner, catalogue, schools, saved) {
     const key = postingKey(row);
     const sameTitle =
       !explicit.length && !candidates.length && key && schoolKeys.get(key) === 1 && publicKeys.get(key) === 1
-        ? result.filter(j => j.hasPublic && !j.schoolSources.length && keyOf.get(j) === key && !titleConflicts(row, j).length)
+        ? result.filter(
+            j => j.hasPublic && !j.schoolSources.length && keyOf.get(j) === key && !titleConflicts(row, j).length
+          )
         : [];
     const matches = explicit.length === 1 ? explicit : candidates.length ? candidates : sameTitle;
     let job = matches.length === 1 ? matches[0] : null;
@@ -219,8 +246,13 @@ export function unifiedOpportunities(owner, catalogue, schools, saved) {
       jobId: item.jobId,
       requirement: item.requirement,
       row: { ...row },
-      match: explicit.length === 1 ? 'explicit' : job && !candidates.length ? 'title' : job ? 'identifier' : 'unmatched',
-      conflicts: job ? (candidates.length || explicit.length ? identityConflicts(row, job) : titleConflicts(row, job)) : []
+      match:
+        explicit.length === 1 ? 'explicit' : job && !candidates.length ? 'title' : job ? 'identifier' : 'unmatched',
+      conflicts: job
+        ? candidates.length || explicit.length
+          ? identityConflicts(row, job)
+          : titleConflicts(row, job)
+        : []
     };
     if (!job) {
       job = {

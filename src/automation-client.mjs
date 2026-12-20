@@ -5,12 +5,17 @@ export async function runDiscoveryCommand(command = 'tick', base = 'http://127.0
   if (!['tick', 'discover', 'status'].includes(command)) throw new Error('支持 tick / discover / status');
   const get = async path => {
     const r = await fetch(base + path, { signal: AbortSignal.timeout(60000) });
-    const data = await r.json(); if (!r.ok) throw new Error(data.error); return data;
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    return data;
   };
   if (command === 'status') return get('/api/automation');
   const { csrf } = await get('/api/status');
   const r = await fetch(base + (command === 'tick' ? '/api/automation/tick' : '/api/discovery'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: '{}', signal: AbortSignal.timeout(60000)
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+    body: '{}',
+    signal: AbortSignal.timeout(60000)
   });
   const started = await r.json();
   // A busy tick has not started a search. Let the existing schedule check again;
@@ -34,6 +39,10 @@ export async function runDiscoveryCommand(command = 'tick', base = 'http://127.0
   throw new Error('等待搜索超时，请在 Dashboard 查看进度；不会另开一轮');
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runDiscoveryCommand(process.argv[2]).then(result => console.log(JSON.stringify(result)))
-    .catch(error => { console.error(error.message); process.exitCode = 1; });
+  runDiscoveryCommand(process.argv[2])
+    .then(result => console.log(JSON.stringify(result)))
+    .catch(error => {
+      console.error(error.message);
+      process.exitCode = 1;
+    });
 }

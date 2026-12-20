@@ -1350,7 +1350,9 @@ export function applicationWorkspace({
         if (row.tracking?.nextStep || row.tracking?.due) {
           const next = el(
             'p',
-            [row.tracking.nextStep, row.tracking.due && '截止 ' + dueLabel(row.tracking.due)].filter(Boolean).join(' · ')
+            [row.tracking.nextStep, row.tracking.due && '截止 ' + dueLabel(row.tracking.due)]
+              .filter(Boolean)
+              .join(' · ')
           );
           next.className = 'application-card-next';
           card.append(next);

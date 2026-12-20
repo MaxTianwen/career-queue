@@ -43,7 +43,8 @@ export function boardFromUrl(value) {
 export function boardRegistry(entries, { now = Date.now(), days = 400, limit = 400 } = {}) {
   const boards = new Map();
   for (const e of Array.isArray(entries) ? entries : []) {
-    if (!e || typeof e.url !== 'string' || !Array.isArray(e.locations) || !e.locations.some(l => CANADA.test(l))) continue;
+    if (!e || typeof e.url !== 'string' || !Array.isArray(e.locations) || !e.locations.some(l => CANADA.test(l)))
+      continue;
     if (!Number.isFinite(e.date_posted) || now - e.date_posted * 1000 > days * 86400000) continue;
     const board = boardFromUrl(e.url);
     if (!board || known.has(`${board.type}:${board.board}`.toLowerCase())) continue;
@@ -86,7 +87,8 @@ async function workdayPage(source, body, fetchImpl) {
 export function canadaFacet(facets = []) {
   for (const facet of facets) {
     for (const value of facet.values || []) {
-      if (/^canada$/i.test(value.descriptor || '') && typeof value.id === 'string') return { [facet.facetParameter]: [value.id] };
+      if (/^canada$/i.test(value.descriptor || '') && typeof value.id === 'string')
+        return { [facet.facetParameter]: [value.id] };
       if (value.facetParameter && Array.isArray(value.values)) {
         const nested = canadaFacet([value]);
         if (nested) return nested;
@@ -97,14 +99,22 @@ export function canadaFacet(facets = []) {
 }
 
 // Keyword search is relevance-ranked, not exhaustive: read the top pages per keyword and say so.
-export async function readWorkdayBoard(source, fetchImpl = fetch, { keywords = ['intern', 'co-op', 'student'], pages = 5 } = {}) {
+export async function readWorkdayBoard(
+  source,
+  fetchImpl = fetch,
+  { keywords = ['intern', 'co-op', 'student'], pages = 5 } = {}
+) {
   const result = { ...source, status: 'complete', raw: 0, malformed: 0, pages: 0, jobs: [], error: null };
   const seen = new Set();
   try {
     let facets = {};
     for (const searchText of keywords) {
       for (let page = 0; page < pages; page++) {
-        const { api, data } = await workdayPage(source, { appliedFacets: facets, limit: 20, offset: page * 20, searchText }, fetchImpl);
+        const { api, data } = await workdayPage(
+          source,
+          { appliedFacets: facets, limit: 20, offset: page * 20, searchText },
+          fetchImpl
+        );
         if (page === 0 && !Object.keys(facets).length) {
           const canada = canadaFacet(data.facets);
           if (canada) {
@@ -117,7 +127,12 @@ export async function readWorkdayBoard(source, fetchImpl = fetch, { keywords = [
         result.raw += data.jobPostings.length;
         for (const item of data.jobPostings) {
           try {
-            if (typeof item.title !== 'string' || !item.title.trim() || typeof item.externalPath !== 'string' || !/^\/job\//.test(item.externalPath))
+            if (
+              typeof item.title !== 'string' ||
+              !item.title.trim() ||
+              typeof item.externalPath !== 'string' ||
+              !/^\/job\//.test(item.externalPath)
+            )
               throw new Error('无效职位');
             const { url } = workdayUrl(source.base + item.externalPath);
             if (seen.has(url)) continue;
@@ -129,8 +144,14 @@ export async function readWorkdayBoard(source, fetchImpl = fetch, { keywords = [
               url,
               jd: '',
               // "2 Locations" hides the cities; inside the Canada facet the country is still known.
-              location: Object.keys(facets).length && (!listed || /^\d+ Locations?$/i.test(listed)) ? `${listed || 'Locations'} · Canada` : listed || 'Unknown',
-              requisitionId: Array.isArray(item.bulletFields) && typeof item.bulletFields[0] === 'string' ? item.bulletFields[0] : '',
+              location:
+                Object.keys(facets).length && (!listed || /^\d+ Locations?$/i.test(listed))
+                  ? `${listed || 'Locations'} · Canada`
+                  : listed || 'Unknown',
+              requisitionId:
+                Array.isArray(item.bulletFields) && typeof item.bulletFields[0] === 'string'
+                  ? item.bulletFields[0]
+                  : '',
               postedAt: null,
               workMode: 'unknown',
               salary: '未披露',
@@ -159,13 +180,29 @@ export async function readWorkdayBoard(source, fetchImpl = fetch, { keywords = [
 
 const lastRead = new Map();
 // One composite source: every learned board, a few at a time, each re-read at most every `maxAgeMs`.
-export async function readEmployerBoards(registry, fetchImpl = fetch, { concurrency = 6, maxAgeMs = 6 * 3600000, now = Date.now(), cache = lastRead } = {}) {
-  const totals = { status: 'complete', raw: 0, pages: 0, jobs: [], boards: registry.length, failed: 0, failedBoards: [], reused: 0, error: null };
+export async function readEmployerBoards(
+  registry,
+  fetchImpl = fetch,
+  { concurrency = 6, maxAgeMs = 6 * 3600000, now = Date.now(), cache = lastRead } = {}
+) {
+  const totals = {
+    status: 'complete',
+    raw: 0,
+    pages: 0,
+    jobs: [],
+    boards: registry.length,
+    failed: 0,
+    failedBoards: [],
+    reused: 0,
+    error: null
+  };
   let cursor = 0;
   // One employer can expose the same Workday posting on several sites (e.g. External and Campus).
   const seen = new Set();
   const identity = job => {
-    const m = job.url.match(/^https:\/\/([^.]+)\.wd\d+\.myworkdayjobs\.com\/(?:[a-z]{2}-[a-z]{2}\/)?[^/]+(\/job\/.+)$/i);
+    const m = job.url.match(
+      /^https:\/\/([^.]+)\.wd\d+\.myworkdayjobs\.com\/(?:[a-z]{2}-[a-z]{2}\/)?[^/]+(\/job\/.+)$/i
+    );
     return m ? `workday:${m[1]}${m[2]}`.toLowerCase() : job.url;
   };
   async function worker() {
@@ -180,7 +217,10 @@ export async function readEmployerBoards(registry, fetchImpl = fetch, { concurre
         result =
           source.type === 'workday'
             ? await readWorkdayBoard(source, fetchImpl)
-            : await readEmployerBoard({ id: source.id, name: source.name, type: source.type, board: source.board, url: source.url }, fetchImpl);
+            : await readEmployerBoard(
+                { id: source.id, name: source.name, type: source.type, board: source.board, url: source.url },
+                fetchImpl
+              );
         if (result.status !== 'failed') cache.set(source.id, { at: now, result });
       }
       if (result.status === 'failed') {

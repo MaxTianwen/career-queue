@@ -244,7 +244,8 @@ export async function fetchCatalogue({
           } finally {
             registryReady(result?.registry || []);
           }
-        } else result = source.id === 'boards' ? await readBoards(await registry, fetch) : await readBoard(source, fetch);
+        } else
+          result = source.id === 'boards' ? await readBoards(await registry, fetch) : await readBoard(source, fetch);
         let selected = 0,
           detailed = 0,
           position = 0;
@@ -256,7 +257,8 @@ export async function fetchCatalogue({
               let job = catalogueJob(raw, source);
               // The index and an employer board often list the same posting; read its detail once.
               const sibling = job && jobs.get(job.id);
-              if (job && sibling?.jd && sibling.fullJd !== false && (!job.jd || raw.fullJd === false)) job = { ...sibling, source: job.source };
+              if (job && sibling?.jd && sibling.fullJd !== false && (!job.jd || raw.fullJd === false))
+                job = { ...sibling, source: job.source };
               else if (job && (!job.jd || raw.fullJd === false)) {
                 const previous = cached.get(job.url),
                   age = now - Date.parse(previous?.sourceEvidence?.retrievedAt || previous?.sourceUpdatedAt || '');
@@ -384,7 +386,8 @@ export function recommend(jobs, preferences, resume, now = new Date()) {
         // Hardware sits with CS and business analysis with Data; AI/ML counts for both.
         (preferences.direction === 'cs' && ['embedded', 'hardware'].includes(jobCategory(job).primary)) ||
         (preferences.direction === 'data' && jobCategory(job).primary === 'business') ||
-        (preferences.direction !== 'mixed' && (job.classification.track === 'mixed' || jobCategory(job).primary === 'mixed'))
+        (preferences.direction !== 'mixed' &&
+          (job.classification.track === 'mixed' || jobCategory(job).primary === 'mixed'))
     )
     .filter(
       job => !keywords.length || keywords.some(word => `${job.location} ${job.workMode}`.toLowerCase().includes(word))

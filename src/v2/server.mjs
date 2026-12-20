@@ -170,7 +170,11 @@ export function workspaceServer({
         ...job,
         resumeSelection: selection,
         eligibilityExclusion: store.citizenExclusion(owner, job),
-        match: { ...memoScore(owner, job, resume, resume ? cache.profiles.get(resume.fileId) : undefined), selection, ...(!resume ? { reason: selection.reason } : {}) }
+        match: {
+          ...memoScore(owner, job, resume, resume ? cache.profiles.get(resume.fileId) : undefined),
+          selection,
+          ...(!resume ? { reason: selection.reason } : {})
+        }
       };
     };
     const server = httpServer ?? createServer();
@@ -425,12 +429,10 @@ export function workspaceServer({
           return json(
             res,
             200,
-            store
-              .schoolRecords(owner)
-              .map(row => ({
-                ...row,
-                eligibilityExclusion: store.citizenExclusion(owner, { ...row.row, schoolId: row.schoolId })
-              }))
+            store.schoolRecords(owner).map(row => ({
+              ...row,
+              eligibilityExclusion: store.citizenExclusion(owner, { ...row.row, schoolId: row.schoolId })
+            }))
           );
         if (path === '/api/school/history' && req.method === 'GET')
           return json(res, 200, { events: store.schoolHistory(owner), sources: store.schoolSubmissionSources(owner) });
@@ -700,7 +702,10 @@ export function workspaceServer({
         if (path === '/api/recommendations' && req.method === 'GET') {
           const view = cachedView(owner, 'recommendations', () => {
             const { discoveryHistory, ...catalogue } = store.catalogue();
-            const data = { ...catalogue, jobs: store.pendingOpportunities(owner).filter(job => inOpportunityScope(job)) },
+            const data = {
+                ...catalogue,
+                jobs: store.pendingOpportunities(owner).filter(job => inOpportunityScope(job))
+              },
               preferences = store.preferences(owner),
               scoreCache = {};
             return {
@@ -720,7 +725,11 @@ export function workspaceServer({
           return json(res, 200, { ...view, refreshing: Boolean(runner.pending) });
         }
         if (path === '/api/eligibility/exclusions' && req.method === 'GET')
-          return json(res, 200, cachedView(owner, 'exclusions', () => store.eligibilityExclusions(owner)));
+          return json(
+            res,
+            200,
+            cachedView(owner, 'exclusions', () => store.eligibilityExclusions(owner))
+          );
         if (path === '/api/recommendations/update' && req.method === 'POST') {
           const value = await input();
           return json(res, 202, runner.requestRefresh(value.trigger));

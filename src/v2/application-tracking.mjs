@@ -58,9 +58,7 @@ export function postingFacts(job, opportunity) {
 }
 
 const today = (now, timezoneOffset) =>
-  timezoneOffset === undefined
-    ? torontoDate(now)
-    : new Date(now - timezoneOffset * 60000).toISOString().slice(0, 10);
+  timezoneOffset === undefined ? torontoDate(now) : new Date(now - timezoneOffset * 60000).toISOString().slice(0, 10);
 const validDay = value =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   Number.isFinite(Date.parse(value)) &&
@@ -97,12 +95,15 @@ export class ApplicationTracking {
     const existing = this.row(owner, jobId);
     if (existing?.facts) return;
     const job = this.store.job(owner, jobId),
-      facts = JSON.stringify({ ...postingFacts(job, (byJob || this.opportunityByJob(owner)).get(jobId)), capturedAt: this.store.now() });
+      facts = JSON.stringify({
+        ...postingFacts(job, (byJob || this.opportunityByJob(owner)).get(jobId)),
+        capturedAt: this.store.now()
+      });
     if (existing)
       this.db.prepare('UPDATE application_tracking SET facts=? WHERE user_id=? AND job_id=?').run(facts, owner, jobId);
     else
       this.db
-        .prepare('INSERT INTO application_tracking VALUES (?,?,0,\'\',\'\',\'\',\'\',?,?)')
+        .prepare("INSERT INTO application_tracking VALUES (?,?,0,'','','','',?,?)")
         .run(owner, jobId, facts, this.store.now());
   }
   // Read projection added to each applications() row.
@@ -117,7 +118,10 @@ export class ApplicationTracking {
       saved = record?.facts ? JSON.parse(record.facts) : null;
     // A snapshot wins field by field; the current posting only fills gaps it left empty.
     const facts = Object.fromEntries(FACT_FIELDS.map(field => [field, saved?.[field] || current[field] || '']));
-    const dates = row.submissions.map(s => s.date).filter(Boolean).sort(),
+    const dates = row.submissions
+        .map(s => s.date)
+        .filter(Boolean)
+        .sort(),
       appliedDate = dates[0] || '';
     const now = today(this.store.now());
     const waited = appliedDate ? Math.floor((Date.parse(now) - Date.parse(appliedDate)) / 86400000) : null;
@@ -154,7 +158,9 @@ export class ApplicationTracking {
   }
   // Retries with the same request id are answered without writing again.
   retried(table, owner, requestId, fingerprint) {
-    const retry = this.db.prepare(`SELECT request_hash FROM ${table} WHERE user_id=? AND request_id=?`).get(owner, requestId);
+    const retry = this.db
+      .prepare(`SELECT request_hash FROM ${table} WHERE user_id=? AND request_id=?`)
+      .get(owner, requestId);
     if (retry && retry.request_hash !== fingerprint) fail(409, '操作标识已用于其他更改');
     return Boolean(retry);
   }
@@ -210,7 +216,10 @@ export class ApplicationTracking {
     const requestId = requestIdentifier(input.requestId);
     if (!LABELS.has(input.stage) || input.stage === 'submitted')
       fail(400, '请选择提交后的进展阶段；提交本身在提交记录里更正');
-    if (input.timezoneOffset !== undefined && (!Number.isInteger(input.timezoneOffset) || Math.abs(input.timezoneOffset) > 840))
+    if (
+      input.timezoneOffset !== undefined &&
+      (!Number.isInteger(input.timezoneOffset) || Math.abs(input.timezoneOffset) > 840)
+    )
       fail(400, '本地时区偏移不正确');
     const date = textField(input.date, 10, true),
       note = textField(input.note ?? '', 500);
@@ -248,9 +257,10 @@ export class ApplicationTracking {
     const rows = (table, columns) =>
       this.db.prepare(`SELECT ${columns} FROM ${table} WHERE user_id=? ORDER BY rowid`).all(owner);
     return {
-      applicationTracking: rows('application_tracking', 'job_id,revision,next_step,due,contact,notes,facts,updated').map(
-        row => ({ ...row, facts: row.facts ? JSON.parse(row.facts) : null })
-      ),
+      applicationTracking: rows(
+        'application_tracking',
+        'job_id,revision,next_step,due,contact,notes,facts,updated'
+      ).map(row => ({ ...row, facts: row.facts ? JSON.parse(row.facts) : null })),
       applicationTrackingChanges: rows(
         'application_tracking_changes',
         'id,job_id,revision,before_snapshot,after_snapshot,created'

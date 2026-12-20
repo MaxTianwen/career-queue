@@ -27,7 +27,8 @@ const el = (tag, text, className) => {
   if (className) node.className = className;
   return node;
 };
-const tracking = row => row.tracking || { stage: 'submitted', stageLabel: '已提交', events: [], systemNotes: [], facts: {} };
+const tracking = row =>
+  row.tracking || { stage: 'submitted', stageLabel: '已提交', events: [], systemNotes: [], facts: {} };
 export function dueSoon(row, today) {
   const t = tracking(row);
   if (!t.due || t.ended) return false;
@@ -163,7 +164,9 @@ export function openTrackingDialog(row, { api, action, localDate, onSaved }) {
   dialog.append(
     el(
       'p',
-      t.factsSource === 'snapshot' ? '岗位信息为提交时保存的快照。' : '岗位信息来自当前岗位列表，下次保存时会留存快照。',
+      t.factsSource === 'snapshot'
+        ? '岗位信息为提交时保存的快照。'
+        : '岗位信息来自当前岗位列表，下次保存时会留存快照。',
       'muted'
     )
   );
