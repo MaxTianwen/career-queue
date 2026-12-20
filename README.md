@@ -14,7 +14,7 @@ Requires Node.js 22.13+. From the project folder:
 npm run start:v2
 ```
 
-Open `http://127.0.0.1:4322/`. Create a local account with `npm run admin:v2`. If the background service is already running, just open the page. The older personal workflow runs with `npm start` (port 4317); data does not move between the two versions automatically.
+Open `http://127.0.0.1:4322/`. Create a local account with `npm run admin:v2`. If the background service is already running, just open the page. Since 3.0.0 the old v1 dashboard (port 4317) has been removed; this workspace is the only interface.
 
 Document parsing, generation, preview and the full integration tests need Python. Set `python` to the absolute path of an installed Python in the private file `private/v2-local/runtime.json`, for example `{"python":"C:/path/to/python.exe"}`. Install its packages with `python -m pip install -r scripts/requirements-test.txt`. Local Word generation and re-layout need Microsoft Word. The full test suite also covers the older document flow, which reads the same `python` field from `private/resume-templates/templates.json`. Neither file is committed; keep any other fields already in them.
 

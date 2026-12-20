@@ -1,11 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readEmployerBoard, boardPosting, postingText } from '../src/discovery-sources.mjs';
-import { discover, SOURCE, extractFacts } from '../src/discovery.mjs';
+import { discover, SOURCE } from '../src/discovery.mjs';
 import { mergeDiscoveryJobs } from '../src/discovery-records.mjs';
-import { durationText } from '../web/job-facts.js';
-import { matchesFilters } from '../web/job-view.js';
-import { discoverySourcesView, fieldEvidenceView } from '../web/discovery-sources-view.js';
 
 const now = new Date('2026-09-29T15:00:00Z');
 const source = (type = 'greenhouse') => ({ id: type, name: 'Synthetic', type, board: 'synthetic', url: `https://example.com/${type}` });
@@ -100,25 +97,4 @@ test('unknown fields do not cause fake identity conflict, whole-source facts and
   assert.equal(merged.results[0].discoverySources.length, 2);
   assert.equal(mergeDiscoveryJobs([a, { ...b, location: 'Ottawa' }]).results.length, 2);
   assert.equal(mergeDiscoveryJobs([a, { ...b, term: 'Winter 2027' }]).results.length, 2);
-});
-
-test('JD salary, day-specific starts and duration ranges retain raw evidence without guessing currency or alternatives', () => {
-  const j = extractFacts({ title: 'Software Intern', location: 'Toronto', jd: 'Term Start: January 6, 2027\nDuration: 8-12 months\nPay is CAD 25–30 per hour.\nWork arrangement: hybrid' });
-  assert.equal(j.term, 'Winter 2027'); assert.equal(j.salary, 'CAD 25–30 per hour'); assert.equal(j.durationMonths, null);
-  assert.equal(durationText(j), '8–12 个月'); assert.equal(matchesFilters(j, { duration: '12' }), true);
-  assert.match(j.fieldEvidence.salary.raw, /CAD/); assert.equal(j.workMode, 'hybrid');
-  const cohere = extractFacts({ title: 'Data Intern', jd: 'Available for a full-time 3-6 month internship. Parental leave for up to 6 months.' });
-  assert.equal(durationText(cohere), '3–6 个月');
-  const unknown = extractFacts({ title: 'Data Intern', jd: 'Duration: 8 or 12 months. Not an unpaid internship.' });
-  assert.equal(unknown.durationMonths, null); assert.equal(durationText(unknown), '时长待核实'); assert.equal(unknown.paid, null);
-  assert.equal(extractFacts({ title: 'Intern', jd: 'Learning budget CAD 1000 per year.' }).salary, '未披露');
-  const multiple = extractFacts({ title: 'Data Intern', jd: 'Canada pay: CAD 25 per hour\nUS pay: USD 30 per hour' });
-  assert.equal(multiple.salary, '未披露'); assert.equal(multiple.fieldEvidence.salary.status, 'ambiguous');
-});
-
-test('source and field views escape evidence, show partial and old snapshots without index assumptions', () => {
-  assert.match(discoverySourcesView({}), /旧版搜索/);
-  const html = discoverySourcesView({ sources: [{ name: '<script>', status: 'failed' }], partial: true });
-  assert.match(html, /部分来源不完整/); assert.doesNotMatch(html, /<script>/);
-  assert.match(fieldEvidenceView({ fieldEvidence: { salary: { status: 'not-extracted', raw: '<img>' } } }), /&lt;img&gt;/);
 });

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { portalDiscovery } from '../src/portal.mjs';
-import { discoveryView } from '../web/portal-import.js';
 const row = { company: 'Genesys', title: 'Web Software Developer Intern - JR123', requisitionId: 'JR123', term: 'Summer 2027', location: 'Toronto' };
 const job = { ...row, key: '1', title: 'Web Software Developer Intern', url: 'https://genesys.wd1.myworkdayjobs.com/en-US/Genesys/job/Developer_JR123', fullJd: true };
 const report = { finishedAt: '2026-10-02T20:00:00Z', sources: [], results: [job] };
@@ -41,11 +40,4 @@ test('discovery comparison explains closed dates and JD failure without changing
   assert.match(found.candidates[0].state, /官网截止已过/);
   const failed = portalDiscovery(row, { ...report, results: [{ ...job, fullJd: false, fetchError: 'HTTP 503' }] });
   assert.match(failed.candidates[0].state, /正文待补齐/); assert.equal(failed.candidates[0].detail, 'HTTP 503');
-});
-
-test('discovery suggestions are escaped, collapsed, and explicitly adopted for a new preview', () => {
-  const escape = x => String(x).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
-  const html = discoveryView({ index: 0, discovery: portalDiscovery(row, { ...report, results: [{ ...job, title: '<img src=x onerror=alert(1)>' }] }) }, escape);
-  assert.ok(html.includes('&lt;img')); assert.ok(!html.includes('<img')); assert.match(html, /采用链接并重新匹配/);
-  assert.ok(!html.includes(' checked')); assert.ok(!html.includes('<details open'));
 });

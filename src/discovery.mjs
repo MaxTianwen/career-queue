@@ -18,7 +18,7 @@ import {
 import { enrichFields } from './job-field-evidence.mjs';
 import { discoveryMetrics } from './discovery-metrics.mjs';
 import { titleFamily } from './job-category.mjs';
-import { locationRegion } from '../web/job-facts.js';
+import { locationRegion } from './job-facts.mjs';
 import { postingUrl, sourceName, mergeDiscoveryJobs, discoveryCoverage } from './discovery-records.mjs';
 
 export const SOURCE = {

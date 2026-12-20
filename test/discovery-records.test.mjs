@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeJob } from '../src/core.mjs';
 import { postingUrl, mergeDiscoveryJobs, discoveryCoverage } from '../src/discovery-records.mjs';
-import { jobHighlights, skillHighlights } from '../web/job-summary.js';
 
 const job = (extra = {}) => normalizeJob({ company: 'Example', title: 'Data Intern', location: 'Toronto', term: 'Summer 2027',
   url: 'https://job-boards.greenhouse.io/example/jobs/1', jd: 'SQL', fullJd: true, ...extra });
@@ -73,17 +72,4 @@ test('coverage separates failed/unsupported reads and does not infer publication
   assert.deepEqual(rows.find(row => row.name === 'Greenhouse'), { name: 'Greenhouse', total: 2, fullJd: 1, failed: 1, unsupported: 0, published: 1, duration: 1, salary: 1, workMode: 1 });
   assert.equal(rows.find(row => row.name === 'Workday').unsupported, 1);
   assert.equal(rows.find(row => row.name === '来源待核实').total, 1);
-});
-
-test('summary preserves duration ranges, unknown facts, basic skill level and escapes untrusted text', () => {
-  const facts = jobHighlights(job({ title: 'Intern 8-12 months', workMode: 'remote', salary: '<img src=x>', location: 'Toronto' }));
-  assert.match(facts, /8–12 个月/); assert.match(facts, /&lt;img src=x&gt;/);
-  assert.match(facts, /Toronto 市内/); assert.match(facts, /Remote 不代表允许从加拿大/);
-  assert.match(jobHighlights({ fullJd: false }), /时长待核实/);
-  const skills = skillHighlights({ match: { score: 50, matched: [
-    { kind: 'skill', name: 'Power BI', level: .5, evidence: '" onmouseover="evil' },
-    { kind: 'experience', name: 'Reporting experience' }
-  ], gaps: [{ kind: 'skill', name: '<script>' }] } });
-  assert.match(skills, /Power BI · 基础/); assert.doesNotMatch(skills, /Reporting experience|<script>|title="" onmouseover/);
-  assert.match(skills, /当前简历未提及/);
 });

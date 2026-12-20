@@ -1,4 +1,4 @@
-import { validPublicationDate } from '../web/job-facts.js';
+import { validPublicationDate } from './job-facts.mjs';
 
 // Public JobPosting JSON-LD only: no login, private API or application endpoint.
 export function workdayUrl(value) {

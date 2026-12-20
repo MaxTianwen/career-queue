@@ -3,7 +3,7 @@ import { qualcommUrl } from './qualcomm.mjs';
 import { createHash } from 'node:crypto';
 import { canonicalUrl, normalizeJob } from './core.mjs';
 import { deadlineExpired } from './deadlines.mjs';
-import { durationRange, publication, workModes } from '../web/job-facts.js';
+import { durationRange, publication, workModes } from './job-facts.mjs';
 import { pinpointUrl } from './discovery-sources.mjs';
 import { celesticaUrl } from './celestica.mjs';
 
