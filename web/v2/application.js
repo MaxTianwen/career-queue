@@ -1,4 +1,4 @@
-import { applicationCells, renderApplicationTable } from './application-table.js';
+import { applicationCells, renderApplicationTable, statusChannel, statusText } from './application-table.js';
 import {
   dueLabel,
   filterApplications,
@@ -16,7 +16,14 @@ const el = (tag, text) => {
   node.textContent = text;
   return node;
 };
-const channels = { unknown: '待确认', employer: '官网', school: '学校', both: '官网 + 学校', 'school-only': '仅学校' };
+const channels = {
+  unknown: '待确认',
+  employer: '官网',
+  school: '学校',
+  linkedin: 'LinkedIn',
+  both: '官网 + 学校',
+  'school-only': '仅学校'
+};
 
 export function submissionSummary(records = []) {
   if (!records.length) return '尚未记录实际提交';
@@ -449,6 +456,10 @@ export function applicationWorkspace({
       if (latest) material.elements.resumeFileId.value = latest.pdfId;
     }
     if (!dirty.has('channel-form')) $('#channel-form').elements.channel.value = state.channel;
+    // A LinkedIn plan has one place to submit; preselect it in the confirmation form.
+    if (state.channel === 'linkedin' && !dirty.has('confirmation-form'))
+      $('#confirmation-form').elements.channel.value = 'linkedin';
+    if (state.channel === 'linkedin' && !dirty.has('submission-form')) submission.elements.channel.value = 'linkedin';
     options(
       submission.elements.materialId,
       state.versions.map((version, index) => ({
@@ -1361,8 +1372,8 @@ export function applicationWorkspace({
         summary.className = 'application-card-status';
         for (const value of data.status) {
           const line = el('div', ''),
-            badge = el('span', value.slice(0, 2) + ' · ' + value.slice(2)),
-            matched = data.dates.find(d => d.label === value.slice(0, 2)),
+            badge = el('span', statusText(value)),
+            matched = data.dates.find(d => d.label === statusChannel(value)),
             stamp = el('span', matched?.date || '—');
           badge.className = 'application-status-badge';
           badge.dataset.state = value.endsWith('已提交') ? 'submitted' : 'pending';

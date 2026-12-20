@@ -1,5 +1,13 @@
 import { dueLabel, stageBadge } from './application-tracker.js';
+import { channelLabel } from './requirements.js';
 import { safeHref } from './safe-url.js';
+
+// Each status starts with its channel label (学校 / 官网 / LinkedIn), then the state.
+export const statusChannel = value => ['学校', '官网', 'LinkedIn'].find(label => value.startsWith(label)) || '';
+export const statusText = value => {
+  const name = statusChannel(value);
+  return name ? name + ' · ' + value.slice(name.length) : value;
+};
 
 export function applicationCells(row) {
   const submitted = new Set(row.submissions.map(s => s.channel)),
@@ -7,7 +15,8 @@ export function applicationCells(row) {
   const status = [];
   for (const [key, label] of [
     ['school', '学校'],
-    ['employer', '官网']
+    ['employer', '官网'],
+    ['linkedin', 'LinkedIn']
   ]) {
     if (submitted.has(key)) status.push(label + '已提交');
     else if (row.channelProgress?.missing?.includes(key)) status.push(label + '待提交');
@@ -17,11 +26,11 @@ export function applicationCells(row) {
   return {
     company: row.company,
     title: row.title,
-    source: school ? '学校' : '官网',
+    source: school ? '学校' : row.channel === 'linkedin' || submitted.has('linkedin') ? 'LinkedIn' : '官网',
     status,
     dates: row.submissions.map(s => ({
       channel: s.channel,
-      label: s.channel === 'school' ? '学校' : '官网',
+      label: channelLabel(s.channel),
       date: s.date || '—'
     })),
     appliedDate: row.tracking?.appliedDate || '',
@@ -104,10 +113,10 @@ export function renderApplicationTable(container, rows, details, { track, today,
     salary.className = 'application-salary';
     action.className = 'application-action';
     for (const value of data.status) {
-      const badge = el('span', value.slice(0, 2) + ' · ' + value.slice(2));
+      const badge = el('span', statusText(value));
       badge.className = 'application-status-badge';
       badge.dataset.state = value.endsWith('已提交') ? 'submitted' : 'pending';
-      const matched = data.dates.find(d => d.label === value.slice(0, 2));
+      const matched = data.dates.find(d => d.label === statusChannel(value));
       if (matched && matched.date !== '—' && data.dates.length > 1) badge.title = '提交日期 ' + matched.date;
       state.append(badge);
     }

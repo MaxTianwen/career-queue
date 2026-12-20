@@ -128,7 +128,7 @@ export class ApplicationTracking {
     const followUp = stage === 'submitted' && waited !== null && waited >= FOLLOW_UP_DAYS;
     const systemNotes = [];
     for (const missing of row.channelProgress?.missing || [])
-      systemNotes.push((missing === 'school' ? '学校 Portal' : '官网') + '尚未记录提交');
+      systemNotes.push({ school: '学校 Portal', employer: '官网', linkedin: 'LinkedIn' }[missing] + '尚未记录提交');
     if (row.channelProgress?.employer === '待确认') systemNotes.push('学校已提交，需核对是否还要官网申请');
     if (!appliedDate) systemNotes.push('申请日期未知（来自学校 Portal 状态）');
     if (!facts.term) systemNotes.push('学期未能从岗位信息确认');

@@ -10,7 +10,12 @@ import { mergePublication } from '../publication-facts.mjs';
 import { opportunityScope } from '../opportunity-scope.mjs';
 import { durationFacts } from '../duration-facts.mjs';
 import { citizenshipFacts } from '../citizenship.mjs';
-import { schoolRequirement, channelProgress } from '../../web/v2/requirements.js';
+import {
+  schoolRequirement,
+  channelProgress,
+  requiredChannels,
+  SUBMISSION_CHANNELS
+} from '../../web/v2/requirements.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -93,6 +98,15 @@ function requestIdentifier(value) {
 const START_LINK_REASON = '本人从学校职位开始准备',
   PORTAL_LINK_REASON = '学校 Portal 显示已提交，自动建立关联';
 const AUTO_LINK_REASONS = new Set([START_LINK_REASON, PORTAL_LINK_REASON]);
+// linkedin.com or a subdomain (www., ca.), any path.
+export function isLinkedInUrl(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'linkedin.com' || host.endsWith('.linkedin.com');
+  } catch {
+    return false;
+  }
+}
 export class WorkspaceStore {
   constructor(filename, { now = Date.now, readOnly = false } = {}) {
     if (!readOnly) mkdirSync(dirname(filename), { recursive: true });
@@ -1412,6 +1426,9 @@ export class WorkspaceStore {
       this.db
         .prepare('INSERT INTO jobs(id,user_id,company,title,location,url,notes,created,jd) VALUES (?,?,?,?,?,?,?,?,?)')
         .run(id, owner, j.company, j.title, j.location, j.url, j.notes, this.now(), j.jd);
+      // A job added from a LinkedIn posting is tracked as an Easy Apply; the plan can still be changed.
+      if (isLinkedInUrl(j.url))
+        this.db.prepare('INSERT INTO application_plans VALUES (?,?,?)').run(id, owner, 'linkedin');
     }
     return this.job(owner, id);
   }
@@ -1996,14 +2013,7 @@ export class WorkspaceStore {
         }));
       if (evidence.length) submission.portalEvidence = evidence;
     }
-    const required =
-      channel === 'both'
-        ? ['employer', 'school']
-        : channel === 'school-only'
-          ? ['school']
-          : channel === 'employer'
-            ? ['employer']
-            : [];
+    const required = requiredChannels(channel);
     const complete =
       required.length > 0 && required.every(value => submissions.some(record => record.channel === value));
     return {
@@ -2169,7 +2179,8 @@ export class WorkspaceStore {
   }
   setApplicationChannel(owner, id, input) {
     this.job(owner, id);
-    if (!['unknown', 'employer', 'both', 'school-only'].includes(input.channel)) fail(400, '请选择申请渠道');
+    if (!['unknown', 'employer', 'both', 'school-only', 'linkedin'].includes(input.channel))
+      fail(400, '请选择申请渠道');
     this.db
       .prepare(
         'INSERT INTO application_plans VALUES (?,?,?) ON CONFLICT(job_id) DO UPDATE SET channel=excluded.channel'
@@ -2368,7 +2379,7 @@ export class WorkspaceStore {
     this.job(owner, id);
     if (input.source !== 'manual-confirmation' || input.confirmed !== true)
       fail(400, '请明确确认本人已在对应网站提交成功；不接受自动成功声明');
-    if (!['employer', 'school'].includes(input.channel)) fail(400, '提交渠道不正确');
+    if (!SUBMISSION_CHANNELS.includes(input.channel)) fail(400, '提交渠道不正确');
     const date = submissionDate(input.date, this.now(), input.timezoneOffset),
       receipt = textField(input.receipt ?? '', 500),
       requestId = requestIdentifier(input.requestId);
@@ -2439,7 +2450,7 @@ export class WorkspaceStore {
     const materialId = textField(input.materialId, 36, true),
       date = submissionDate(input.date, this.now()),
       receipt = textField(input.receipt ?? '', 500);
-    if (!['employer', 'school'].includes(input.channel)) fail(400, '提交渠道不正确');
+    if (!SUBMISSION_CHANNELS.includes(input.channel)) fail(400, '提交渠道不正确');
     if (input.confirmed !== true || input.attachmentsComplete !== true)
       fail(400, '请确认本人已实际提交且要求的附件齐全');
     const requestId = input.requestId === undefined ? null : requestIdentifier(input.requestId);
@@ -2536,7 +2547,7 @@ export class WorkspaceStore {
       receipt = textField(input.receipt ?? '', 500),
       reason = textField(input.reason, 500, true),
       requestId = requestIdentifier(input.requestId);
-    if (!['employer', 'school'].includes(input.channel)) fail(400, '提交渠道不正确');
+    if (!SUBMISSION_CHANNELS.includes(input.channel)) fail(400, '提交渠道不正确');
     if (!Number.isSafeInteger(input.revision) || input.revision < 0) fail(400, '记录版本不正确，请刷新后重试');
     const after = { channel: input.channel, date, receipt };
     this.db.exec('BEGIN IMMEDIATE');

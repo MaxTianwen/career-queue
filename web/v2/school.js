@@ -3,7 +3,7 @@ import { capturePanel } from './school-capture-ui.js';
 import { preserveList } from './page-stability.js';
 import { safeHref } from './safe-url.js';
 import { mountView } from './opportunity-view.js';
-import { schoolRequirement } from './requirements.js';
+import { channelLabel, schoolRequirement } from './requirements.js';
 import {
   countryCountSummary,
   freshnessSummary,
@@ -15,7 +15,7 @@ import {
   factBadges
 } from './opportunity.js';
 const $ = selector => document.querySelector(selector);
-const channelName = channel => (channel === 'employer' ? '官网' : '学校');
+const channelName = channelLabel;
 
 export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView = (_key, load) => load(() => true) }) {
   let preview = null,

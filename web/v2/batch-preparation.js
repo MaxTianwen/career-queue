@@ -1,4 +1,5 @@
 import { offlineExchangeUI } from './offline-exchange-ui.js';
+import { SUBMISSION_CHANNELS, channelLabel } from './requirements.js';
 // Foreground local preparation only. No model or application-submission requests.
 export function chooseBatchResume(job, sources) {
   if (job.resumeSelection) return job.resumeSelection.file?.fileId || null;
@@ -352,9 +353,9 @@ export function batchPreparation({
           links.append(a, document.createTextNode(' '));
         }
       box.append(links);
-      for (const channel of ['employer', 'school'])
+      for (const channel of SUBMISSION_CHANNELS)
         if (item.application?.submissions?.some(s => s.channel === channel))
-          box.append(el('p', (channel === 'employer' ? '官网' : '学校') + '：已有提交记录，请到申请区核对'));
+          box.append(el('p', channelLabel(channel) + '：已有提交记录，请到申请区核对'));
       if (item.error) {
         const error = el('p', item.error);
         error.setAttribute('role', 'alert');
