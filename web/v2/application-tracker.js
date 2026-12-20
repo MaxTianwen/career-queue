@@ -87,7 +87,7 @@ export function stageBadge(row, today) {
 }
 
 // Summary chips double as the filter; search and export sit beside them.
-export function renderTrackerBar(host, rows, state, { today, onChange, onExport }) {
+export function renderTrackerBar(host, rows, state, { today, onChange, onExport, notion = null }) {
   host.replaceChildren();
   const counts = groupCounts(rows, today),
     chips = el('div', undefined, 'tracking-groups');
@@ -117,6 +117,14 @@ export function renderTrackerBar(host, rows, state, { today, onChange, onExport 
   exportStatus.id = 'tracking-export-status';
   exportStatus.setAttribute('role', 'status');
   tools.append(search, exportButton);
+  if (notion) {
+    // One-way: pushes local records to Notion; nothing is read back.
+    const sync = el('button', '同步到 Notion', 'tracking-export');
+    sync.type = 'button';
+    sync.title = notion.title;
+    sync.addEventListener('click', notion.onSync);
+    tools.append(sync);
+  }
   host.append(chips, tools, exportStatus);
 }
 

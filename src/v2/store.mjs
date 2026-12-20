@@ -248,6 +248,10 @@ export class WorkspaceStore {
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS question_history (job_id TEXT NOT NULL REFERENCES jobs(id), user_id TEXT NOT NULL REFERENCES users(id), revision INTEGER NOT NULL, basis TEXT NOT NULL, snapshot TEXT NOT NULL, updated INTEGER NOT NULL, archived INTEGER NOT NULL, PRIMARY KEY(job_id,revision))'
     );
+    // Which Notion page holds each application, and the content last pushed there.
+    this.db.exec(
+      'CREATE TABLE IF NOT EXISTS notion_sync (user_id TEXT NOT NULL REFERENCES users(id), job_id TEXT NOT NULL REFERENCES jobs(id), page_id TEXT NOT NULL, hash TEXT NOT NULL, synced INTEGER NOT NULL, PRIMARY KEY(user_id,job_id))'
+    );
     installOfflineExchange(this.db);
     installAliasTable(this.db);
     // Record the association known at upgrade, never claim it existed at the submission date.
@@ -2176,6 +2180,23 @@ export class WorkspaceStore {
       throw error;
     }
     return this.questionDraft(owner, id);
+  }
+  notionSyncState(owner) {
+    return new Map(
+      this.db
+        .prepare('SELECT job_id,page_id,hash FROM notion_sync WHERE user_id=?')
+        .all(owner)
+        .map(row => [row.job_id, { pageId: row.page_id, hash: row.hash }])
+    );
+  }
+  notionSyncSummary(owner) {
+    return this.db.prepare('SELECT count(*) count, max(synced) lastSynced FROM notion_sync WHERE user_id=?').get(owner);
+  }
+  saveNotionSync(owner, saved) {
+    const upsert = this.db.prepare(
+      'INSERT INTO notion_sync VALUES (?,?,?,?,?) ON CONFLICT(user_id,job_id) DO UPDATE SET page_id=excluded.page_id,hash=excluded.hash,synced=excluded.synced'
+    );
+    for (const row of saved) upsert.run(owner, row.jobId, row.pageId, row.hash, this.now());
   }
   setApplicationChannel(owner, id, input) {
     this.job(owner, id);
