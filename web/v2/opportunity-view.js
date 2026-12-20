@@ -1,13 +1,14 @@
 import { preserveList } from './page-stability.js';
 export function readView(storage, key) {
   try {
-    return storage?.getItem('cq-view-' + key) === 'table' ? 'table' : 'cards';
+    const mode = storage?.getItem('cq-view-' + key);
+    return mode === 'table' || mode === 'board' ? mode : 'cards';
   } catch {
     return 'cards';
   }
 }
 export function saveView(storage, key, mode) {
-  if (!['table', 'cards'].includes(mode)) return;
+  if (!['table', 'cards', 'board'].includes(mode)) return;
   try {
     storage?.setItem('cq-view-' + key, mode);
   } catch {}
