@@ -1,5 +1,5 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-const digest = value => createHash('sha256').update(value).digest('hex');
+import { sha256 as digest } from '../hash.mjs';
+import { randomBytes, randomUUID } from 'node:crypto';
 const reject = (status, message, retryAfter) => {
   throw Object.assign(new Error(message), { status, ...(retryAfter ? { retryAfter } : {}) });
 };

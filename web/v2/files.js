@@ -1,15 +1,10 @@
+import { node } from './dom.js';
 export function renderFiles(
   container,
   files,
   { trash = false, parse, download, remove, restore, purge, classify, view, deactivate, unbind } = {}
 ) {
   container.replaceChildren();
-  const node = (tag, text, cls) => {
-    const e = document.createElement(tag);
-    e.textContent = text;
-    if (cls) e.className = cls;
-    return e;
-  };
   if (!files.length) container.append(node('p', trash ? '回收站为空。' : '暂未保存文件。', 'empty'));
   const groups = new Map();
   for (const [kind, label] of [

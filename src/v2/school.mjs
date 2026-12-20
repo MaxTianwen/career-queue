@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
+import { sha256Json } from '../hash.mjs';
 import { parsePortalPaste } from '../portal-paste.mjs';
 import { previewPortal } from '../portal.mjs';
 import { deadlineExpired } from '../deadlines.mjs';
 import { recommend } from './catalogue.mjs';
 
-export const schoolHash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+export const schoolHash = sha256Json;
 export function previewSchool(text, { jobs, links, catalogue, preferences, now }) {
   let parsed;
   try {

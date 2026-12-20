@@ -1,13 +1,13 @@
+import { sha256 } from '../hash.mjs';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { createHash } from 'node:crypto';
 import { buildResumeProfile, matchJob } from '../matching.mjs';
 import { fail } from './store.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-export const digest = value => createHash('sha256').update(value).digest('hex');
+export const digest = sha256;
 export async function extractResume(file, python) {
   return extractText(file, python, false);
 }

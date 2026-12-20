@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto';
+import { sha256 as hash } from '../hash.mjs';
 import { fail, textField, FILE_BYTES } from './store.mjs';
 
-const hash = value => createHash('sha256').update(value).digest('hex');
 const digest = value => hash(JSON.stringify(value));
 
 // Deliberately limited to one unsubmitted v1 Queue record and its generated files.

@@ -1,9 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { sha256Json as hash } from '../hash.mjs';
+import { randomUUID } from 'node:crypto';
 const norm = x =>
   String(x ?? '')
     .replace(/\s+/g, ' ')
     .trim();
-const hash = x => createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const fail = s => {
   throw Error(s);
 };

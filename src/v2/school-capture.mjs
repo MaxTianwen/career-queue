@@ -1,6 +1,6 @@
+import { sha256Json as hash } from '../hash.mjs';
 import { currentCapturePacket } from './school-current-import.mjs';
-import { createHash, randomUUID } from 'node:crypto';
-const hash = x => createHash('sha256').update(JSON.stringify(x)).digest('hex');
+import { randomUUID } from 'node:crypto';
 const fail = message => {
   throw Object.assign(Error(message), { status: 400 });
 };

@@ -1,4 +1,5 @@
 import { batchPreparation } from './batch-preparation.js';
+import { node } from './dom.js';
 import { filePreview } from './file-preview.js';
 import { safeHref } from './safe-url.js';
 import { renderFiles } from './files.js';
@@ -345,7 +346,8 @@ function drawFiles(files) {
         $('#activate-form').reset();
         // Suggest the track from the file name; the person still confirms it.
         if (/data/i.test(file.name)) $('#activate-form').elements.track.value = 'data';
-        else if (/\bcs\b|_cs_|software|firmware|embedded/i.test(file.name)) $('#activate-form').elements.track.value = 'cs';
+        else if (/\bcs\b|_cs_|software|firmware|embedded/i.test(file.name))
+          $('#activate-form').elements.track.value = 'cs';
         $('#resume-status').textContent = '';
         $('#resume-review').hidden = false;
         $('#file-status').textContent = '解析完成：在下方核对文字，选择 CS 或 Data 基准，勾选确认后点“启用这份简历”。';
@@ -848,12 +850,6 @@ const draftMemo = {
     } catch {}
   }
 };
-function node(tag, text, className) {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  if (className) el.className = className;
-  return el;
-}
 function matchView(match, job, { showScore = true } = {}) {
   const box = node('div', '', 'match-view');
   if (showScore) box.append(scoreRing(match?.score, ringContext(match)));
@@ -1251,11 +1247,7 @@ async function showResumeBindings() {
     }
     for (const track of ['cs', 'data']) {
       panel.append(
-        node(
-          'p',
-          trackName[track] + ' 基准：' + (data.bindings[track]?.name || '未设置'),
-          'resume-baseline-line'
-        )
+        node('p', trackName[track] + ' 基准：' + (data.bindings[track]?.name || '未设置'), 'resume-baseline-line')
       );
       if (data.bindings[track]) {
         const clear = node('button', '解除' + track.toUpperCase() + '绑定');

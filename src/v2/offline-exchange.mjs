@@ -1,9 +1,9 @@
+import { sha256 as digest } from '../hash.mjs';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { randomUUID, createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { fail } from './store.mjs';
-const digest = x => createHash('sha256').update(x).digest('hex');
 const canonical = x =>
   Array.isArray(x)
     ? x.map(canonical)

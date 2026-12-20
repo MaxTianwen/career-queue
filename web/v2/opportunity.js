@@ -1,9 +1,16 @@
+import { torontoDate } from '../../src/toronto-date.mjs';
 import { seasonForMonth } from '../../src/internship-options.mjs';
 import { startTerms } from '../../src/start-terms.mjs';
 import { publicationFacts, publicationLabel } from '../../src/publication-facts.mjs';
 import { deadlineExpired } from '../../src/deadlines.mjs';
 import { jobCategory } from '../../src/job-category.mjs';
-import { jobCountries, countryFilterFacts, remoteFacts, usRemoteEligibility, contentMemo } from '../../src/job-country.mjs';
+import {
+  jobCountries,
+  countryFilterFacts,
+  remoteFacts,
+  usRemoteEligibility,
+  contentMemo
+} from '../../src/job-country.mjs';
 import { durationFacts } from '../../src/duration-facts.mjs';
 import { classifyResume } from '../../src/resume-track.mjs';
 // Display and filtering only. Unknown facts stay unknown; never alter eligibility or records.
@@ -298,7 +305,8 @@ export function mountFilters(container, onChange, { schoolOnly = false, country 
   if (publication) {
     const scope = document.createElement('p');
     scope.className = 'muted opportunity-year-scope';
-    scope.textContent = '当前机会范围：2027 年 Summer / Fall 开始；只招 Winter 的已隐藏。开始学期未知的职位保留，需核实。';
+    scope.textContent =
+      '当前机会范围：2027 年 Summer / Fall 开始；只招 Winter 的已隐藏。开始学期未知的职位保留，需核实。';
     container.append(scope);
   }
   const search = document.createElement('label');
@@ -602,12 +610,7 @@ export function deadlineEntries(job, now = new Date()) {
       instant = /T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value || '') && Number.isFinite(Date.parse(value));
     const assumed =
       school && instant && raw !== value && !/(?:Z|[+-]\d{2}:\d{2}|\b(?:EST|EDT|UTC|GMT)\b)$/i.test(raw || '');
-    const today = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Toronto',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).format(now);
+    const today = torontoDate(now);
     const expired = deadlineExpired(value, now),
       soon = instant && Date.parse(value) - now <= 48 * 3600000 && Date.parse(value) - now >= 0;
     const status = expired ? '已截止' : dateOnly && value === today ? '今日截止' : soon ? '48 小时内截止' : '';
@@ -617,13 +620,7 @@ export function deadlineEntries(job, now = new Date()) {
       known: !!(raw || value),
       status,
       tone: expired ? 'expired' : status ? 'soon' : 'neutral',
-      note: assumed
-        ? ''
-        : dateOnly
-          ? '仅日期'
-          : raw && !instant && !dateOnly
-            ? '时间 / 时区待核实'
-            : '',
+      note: assumed ? '' : dateOnly ? '仅日期' : raw && !instant && !dateOnly ? '时间 / 时区待核实' : '',
       title: assumed ? '解析时间：' + value : ''
     });
   };
@@ -749,7 +746,12 @@ export function discoveryPriority(job, now = Date.now()) {
   if (published.recent24h)
     return { rank: 1, label: '近24小时发布', kind: 'recent', note: '来源明确的发布时间在过去24小时内。' };
   if (published.recentDay)
-    return { rank: 1, label: '今天或昨天发布', kind: 'recent', note: '来源只给发布日期、没有具体时间；按多伦多日期为今天或昨天。' };
+    return {
+      rank: 1,
+      label: '今天或昨天发布',
+      kind: 'recent',
+      note: '来源只给发布日期、没有具体时间；按多伦多日期为今天或昨天。'
+    };
   return { rank: 2, label: '', kind: 'other', note: '' };
 }
 export function orderDiscovery(jobs, now = Date.now()) {
