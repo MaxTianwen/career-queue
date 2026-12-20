@@ -1513,10 +1513,11 @@ export class WorkspaceStore {
   filePurgeReason(owner, id) {
     const reason = this.fileUseReason(owner, id);
     if (reason) return reason;
-    const history = this.fileHistoryReason(owner, id);
+    const history = this.fileHistoryReason(owner, id, { skip: ['migration_receipts'] });
     return history ? `${history.replace(/，归档后仍保留历史读取$/, '')}，为保留历史不能彻底删除，可继续留在回收站` : null;
+  // Migration receipts keep their own name/hash/version copy and never read the bytes, so they don't block.
   }
-  fileHistoryReason(owner, id) {
+  fileHistoryReason(owner, id, { skip = [] } = {}) {
     if (
       this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='offline_results'").get() &&
       this.db
@@ -1536,7 +1537,8 @@ export class WorkspaceStore {
       ['offline_packets', '离线任务包']
     ]) {
       // offline_packets is created by the offline exchange, which not every store has started.
-      if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)) continue;
+      if (skip.includes(table) || !this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table))
+        continue;
       if (
         this.db
           .prepare(`SELECT * FROM ${table} WHERE user_id=?`)
