@@ -618,7 +618,7 @@ export function deadlineEntries(job, now = new Date()) {
       status,
       tone: expired ? 'expired' : status ? 'soon' : 'neutral',
       note: assumed
-        ? '原文未标时区；按 Toronto 解释'
+        ? ''
         : dateOnly
           ? '仅日期'
           : raw && !instant && !dateOnly

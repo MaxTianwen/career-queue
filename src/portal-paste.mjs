@@ -72,7 +72,6 @@ export function parsePortalPaste(text) {
   const reportedTotal = total ? Number(total[1]) : null;
   if (reportedTotal !== null && reportedTotal !== rows.length) warnings.push(`页面显示 ${reportedTotal} 条，本次仅识别 ${rows.length} 条；未复制的职位不会参与匹配。`);
   if (rows.some(r => !r.url)) warnings.push('复制内容未包含部分学校链接：仍可按学校 ID 匹配，关联后可补充链接。');
-  if (rows.some(r => /AM|PM/i.test(r.deadlineText || ''))) warnings.push('截止时间原文未标时区，按多伦多时间解释；保留原文供核对。');
   const duplicates = rows.filter((r, i) => rows.some((s, j) => j !== i && (s.id === r.id || (r.requisitionId && s.requisitionId === r.requisitionId && s.company === r.company && s.term === r.term))));
   if (duplicates.length) warnings.push(`学校记录 ${duplicates.map(r => r.id).join('、')} 的学校 ID 或雇主编号重复，请核对并只选择正确关联；不覆盖其他学校记录。`);
   return { rows, reportedTotal, parsedCount: rows.length, warnings, errors };
