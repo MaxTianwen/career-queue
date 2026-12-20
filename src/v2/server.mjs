@@ -24,6 +24,8 @@ import { readGreenhouseForm } from './greenhouse-form.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { exportArchive, wordWorkUsage } from './data.mjs';
 import { applicationsWorkbook } from './xlsx.mjs';
+import { NotionApplications, syncApplications } from './notion-sync.mjs';
+import { parseEnv } from 'node:util';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const assets = new Map([
@@ -97,6 +99,17 @@ function json(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
+// Notion settings live in the project's .env (never in the database), read on each use.
+async function readNotionConfig() {
+  let local = {};
+  try {
+    local = parseEnv(await readFile(resolve(root, '.env'), 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const env = { ...process.env, ...local };
+  return { token: env.NOTION_TOKEN || '', databaseId: env.NOTION_APPLICATIONS_DATABASE_ID || '' };
+}
 export function workspaceServer({
   database = resolve(root, 'private/v2-local/workspaces.sqlite'),
   now,
@@ -117,9 +130,12 @@ export function workspaceServer({
   mailTransport = null,
   legacyRegistration = false,
   httpServer = null,
-  logError = console.error
+  logError = console.error,
+  notionConfig = readNotionConfig,
+  notionFetch = fetch
 } = {}) {
   const store = new WorkspaceStore(database, { now });
+  let notionSyncing = false;
   try {
     const offline = new OfflineExchange(store);
     const emailAccounts = new EmailAccounts(store, mailTransport);
@@ -389,6 +405,37 @@ export function workspaceServer({
           }
         }
         if (path === '/api/applications' && req.method === 'GET') return json(res, 200, store.applications(owner));
+        if (path === '/api/applications/notion' && req.method === 'GET') {
+          const config = await notionConfig();
+          return json(res, 200, {
+            configured: Boolean(config.token && config.databaseId),
+            canSync: session.role === 'admin',
+            ...store.notionSyncSummary(owner)
+          });
+        }
+        if (path === '/api/applications/notion' && req.method === 'POST') {
+          // One Notion database per machine, so only the administrator pushes to it.
+          if (session.role !== 'admin') fail(403, '仅管理员可同步到 Notion');
+          const config = await notionConfig();
+          if (!config.token || !config.databaseId)
+            fail(409, 'Notion 尚未配置：请在项目 .env 填写 NOTION_TOKEN 和 NOTION_APPLICATIONS_DATABASE_ID');
+          if (notionSyncing) fail(409, '正在同步，请稍候');
+          notionSyncing = true;
+          try {
+            const result = await syncApplications(
+              store.applications(owner),
+              store.notionSyncState(owner),
+              new NotionApplications({ ...config, fetchImpl: notionFetch })
+            );
+            store.saveNotionSync(owner, result.saved);
+            const { saved, ...summary } = result;
+            return json(res, 200, { ...summary, ...store.notionSyncSummary(owner) });
+          } catch (error) {
+            fail(502, error.message);
+          } finally {
+            notionSyncing = false;
+          }
+        }
         if (path === '/api/applications/export.xlsx' && req.method === 'GET') {
           const bytes = applicationsWorkbook(store.applications(owner)),
             day = new Date(store.now()).toISOString().slice(0, 10);

@@ -1290,10 +1290,15 @@ export function applicationWorkspace({
     return readView('applications', readRecords, { force });
   }
   async function readRecords(current) {
-    const [rows, withdrawn] = await Promise.all([api('/api/applications'), api('/api/withdrawn-applications')]);
+    const [rows, withdrawn, notion] = await Promise.all([
+      api('/api/applications'),
+      api('/api/withdrawn-applications'),
+      api('/api/applications/notion')
+    ]);
     if (!current()) return;
     allRows = rows;
     allWithdrawn = withdrawn;
+    notionState = notion;
     drawRecords();
   }
   function track(row) {
@@ -1307,6 +1312,23 @@ export function applicationWorkspace({
         track(fresh);
         $('#tracking-status').textContent = message;
       }
+    });
+  }
+  let notionState = null;
+  const notionSummary = state =>
+    state.lastSynced
+      ? `Notion 中已有 ${state.count} 条 · 上次同步 ${new Date(state.lastSynced).toLocaleString()}`
+      : '尚未同步到 Notion';
+  function syncNotion() {
+    action('#tracking-export-status', async () => {
+      $('#tracking-export-status').textContent = '正在同步到 Notion…';
+      const result = await api('/api/applications/notion', { method: 'POST', value: {} });
+      notionState = { ...notionState, ...result };
+      const failed = result.failed.length
+        ? `；${result.failed.length} 条失败：${result.failed.map(row => row.company + ' · ' + row.message).join('；')}`
+        : '';
+      $('#tracking-export-status').textContent =
+        `已同步到 Notion：新增 ${result.created}，更新 ${result.updated}，未变 ${result.unchanged}${failed}。`;
     });
   }
   function exportRecords() {
@@ -1327,7 +1349,11 @@ export function applicationWorkspace({
           trackerState = next;
           drawRecords({ bar: !typing });
         },
-        onExport: exportRecords
+        onExport: exportRecords,
+        // Shown to the administrator; without .env settings the click explains what to fill in.
+        notion: notionState?.canSync
+          ? { onSync: syncNotion, title: notionState.configured ? notionSummary(notionState) : 'Notion 尚未配置' }
+          : null
       });
     $('#applications-list').replaceChildren();
     historyHost.replaceChildren();
