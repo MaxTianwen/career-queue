@@ -1,7 +1,7 @@
 export function renderFiles(
   container,
   files,
-  { trash = false, parse, download, remove, restore, classify, view } = {}
+  { trash = false, parse, download, remove, restore, purge, classify, view, deactivate, unbind } = {}
 ) {
   container.replaceChildren();
   const node = (tag, text, cls) => {
@@ -53,9 +53,58 @@ export function renderFiles(
       return b;
     };
     if (view) button('预览', b => view(file, b));
+    // Two-step confirmation shared by "move to trash" and "delete permanently".
+    const confirmStep = (opener, label, message, yesLabel, run) => {
+      const confirm = node('div', '', 'file-delete-confirm');
+      confirm.hidden = true;
+      confirm.setAttribute('role', 'group');
+      confirm.setAttribute('aria-label', label);
+      confirm.append(node('p', message));
+      const cancel = node('button', '取消');
+      cancel.type = 'button';
+      cancel.onclick = () => {
+        confirm.hidden = true;
+        opener.focus();
+      };
+      const yes = node('button', yesLabel);
+      yes.type = 'button';
+      yes.onclick = async () => {
+        yes.disabled = true;
+        cancel.disabled = true;
+        try {
+          await run();
+        } finally {
+          yes.disabled = false;
+          cancel.disabled = false;
+        }
+      };
+      confirm.append(cancel, yes);
+      row.append(confirm);
+      return confirm;
+    };
     if (trash) {
       button('还原', () => restore(file));
       text.append(node('small', `移入回收站：${new Date(file.deletedAt).toLocaleString()} · 文件内容仍保留`));
+      if (purge) {
+        const purgeButton = button('彻底删除', () => {
+          confirm.hidden = false;
+          confirm.querySelector('button').focus();
+        });
+        purgeButton.classList.add('danger');
+        const confirm = confirmStep(
+          purgeButton,
+          '确认彻底删除文件',
+          `彻底删除「${file.name}」（${file.format.toUpperCase()}）？文件内容和解析文字会从工作区删除，无法还原；之前导出的本机备份不受影响。`,
+          '确认彻底删除',
+          () => purge(file)
+        );
+        confirm.classList.add('danger');
+        if (file.purgeBlocked) {
+          purgeButton.dataset.fileDeleteBlocked = 'true';
+          purgeButton.disabled = true;
+          text.append(node('small', file.purgeBlocked));
+        }
+      }
     } else {
       if (file.kind === 'resume') button('解析并查看', () => parse(file));
       button('下载', () => download(file));
@@ -66,40 +115,20 @@ export function renderFiles(
           button('归为求职信', () => classify(file, 'cover'));
         }
       }
+      // The block reason comes with the action that clears it, so the file can be deleted next.
+      if (file.useKind === 'active' && deactivate) button('停用评分', () => deactivate(file));
+      if (file.useKind === 'binding' && unbind) button('解除绑定', () => unbind(file));
       const removeButton = button('删除', () => {
         confirm.hidden = false;
         confirm.querySelector('button').focus();
       });
-      const confirm = node('div', '', 'file-delete-confirm');
-      confirm.hidden = true;
-      confirm.setAttribute('role', 'group');
-      confirm.setAttribute('aria-label', '确认删除文件');
-      confirm.append(
-        node(
-          'p',
-          `将「${file.name}」（${file.format.toUpperCase()}）移入回收站？可以还原，历史引用和原文件内容不变；不再用于新的材料选择。`
-        )
+      const confirm = confirmStep(
+        removeButton,
+        '确认删除文件',
+        `将「${file.name}」（${file.format.toUpperCase()}）移入回收站？可以还原，历史引用和原文件内容不变；不再用于新的材料选择。`,
+        '确认移入回收站',
+        () => remove(file)
       );
-      const cancel = node('button', '取消');
-      cancel.type = 'button';
-      cancel.onclick = () => {
-        confirm.hidden = true;
-        removeButton.focus();
-      };
-      const yes = node('button', '确认移入回收站');
-      yes.type = 'button';
-      yes.onclick = async () => {
-        yes.disabled = true;
-        cancel.disabled = true;
-        try {
-          await remove(file);
-        } finally {
-          yes.disabled = false;
-          cancel.disabled = false;
-        }
-      };
-      confirm.append(cancel, yes);
-      row.append(confirm);
       if (file.deleteBlocked) {
         removeButton.dataset.fileDeleteBlocked = 'true';
         removeButton.disabled = true;

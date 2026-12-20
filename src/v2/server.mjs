@@ -763,7 +763,7 @@ export function workspaceServer({
         const fileKind = path.match(/^\/api\/files\/([a-f0-9-]{36})\/kind$/);
         if (fileKind && req.method === 'PUT')
           return json(res, 200, store.setFileKind(owner, fileKind[1], (await input()).kind));
-        const fileAction = path.match(/^\/api\/files\/([a-f0-9-]{36})\/(trash|restore)$/);
+        const fileAction = path.match(/^\/api\/files\/([a-f0-9-]{36})\/(trash|restore|purge)$/);
         if (fileAction && req.method === 'POST') {
           const value = await input();
           return json(
@@ -771,7 +771,9 @@ export function workspaceServer({
             200,
             fileAction[2] === 'trash'
               ? store.trashFile(owner, fileAction[1], value)
-              : store.restoreFile(owner, fileAction[1])
+              : fileAction[2] === 'purge'
+                ? store.purgeFile(owner, fileAction[1], value)
+                : store.restoreFile(owner, fileAction[1])
           );
         }
         if (path === '/api/files' && req.method === 'GET') return json(res, 200, store.files(owner));
