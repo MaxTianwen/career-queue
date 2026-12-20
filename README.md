@@ -33,7 +33,7 @@ Document parsing, generation, preview and the full integration tests need Python
 **Application records**
 - Each application records company, title, official posting link, location, term, salary (when given) and the date applied.
 - Track progress such as OA, interview, offer or rejection; after 30 days without news the record asks you to follow up.
-- School and employer-site applications are recorded separately.
+- School-portal, employer-site and LinkedIn Easy Apply applications are recorded separately. Add a LinkedIn posting by hand with its link and it is tracked as LinkedIn Easy Apply; nothing is read from LinkedIn automatically.
 - Export everything to Excel (`.xlsx`): a "申请记录" (applications) sheet and a "进展时间线" (progress timeline) sheet.
 
 **Materials and files**

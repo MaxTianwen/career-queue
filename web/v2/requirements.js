@@ -52,19 +52,44 @@ export function schoolRequirement(rows = [], job = {}) {
     conflict: unique.length > 1
   };
 }
+// Where a submission can be recorded, and how each is named on screen and in exports.
+export const SUBMISSION_CHANNELS = ['employer', 'school', 'linkedin'];
+export const channelLabel = channel => ({ employer: '官网', school: '学校', linkedin: 'LinkedIn' })[channel] || channel;
+// Channels a plan needs before the application counts as complete.
+export const requiredChannels = channel =>
+  ({ both: ['employer', 'school'], 'school-only': ['school'], employer: ['employer'], linkedin: ['linkedin'] })[
+    channel
+  ] || [];
 export function channelProgress(channel, submissions = []) {
-  const portal = submissions.some(s => s.channel === 'school' && !s.withdrawn),
-    employer = submissions.some(s => s.channel === 'employer' && !s.withdrawn);
+  const done = value => submissions.some(s => s.channel === value && !s.withdrawn),
+    portal = done('school'),
+    employer = done('employer'),
+    linkedin = done('linkedin');
   return {
-    portal: portal ? '已提交' : '待提交',
-    employer: employer ? '已提交' : channel === 'both' ? '待提交' : channel === 'school-only' ? '无需提交' : '待确认',
+    portal: portal ? '已提交' : channel === 'linkedin' ? '无需提交' : '待提交',
+    employer: employer
+      ? '已提交'
+      : channel === 'both'
+        ? '待提交'
+        : channel === 'school-only' || channel === 'linkedin'
+          ? '无需提交'
+          : '待确认',
+    linkedin: linkedin ? '已提交' : channel === 'linkedin' ? '待提交' : '',
     missing:
       channel === 'both'
         ? [...(!portal ? ['school'] : []), ...(!employer ? ['employer'] : [])]
         : channel === 'school-only' && !portal
           ? ['school']
-          : [],
+          : channel === 'linkedin' && !linkedin
+            ? ['linkedin']
+            : [],
     requirement:
-      channel === 'both' ? '学校 Portal + 官网' : channel === 'school-only' ? '仅学校 Portal' : '申请途径待确认'
+      channel === 'both'
+        ? '学校 Portal + 官网'
+        : channel === 'school-only'
+          ? '仅学校 Portal'
+          : channel === 'linkedin'
+            ? 'LinkedIn Easy Apply'
+            : '申请途径待确认'
   };
 }
