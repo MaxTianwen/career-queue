@@ -456,10 +456,8 @@ async function enter(session) {
         $('#admin-form').elements.registrationOpen.value = String(registration.registrationOpen);
         $('#account-management').hidden = !registration.securityVersion;
       }
-      try {
-        const draft = jobs.find(job => job.id === sessionStorage.getItem('cq-draft-' + account.id));
-        if (draft && document.body.dataset.view === 'recommendations' && !jobDirty()) openPreparation(draft);
-      } catch {}
+      const draft = jobs.find(job => job.id === draftMemo.get());
+      if (draft && document.body.dataset.view === 'recommendations' && !jobDirty()) openPreparation(draft);
     })
   );
   void backgroundRead('#recommendation-status', () => loadRecommendations(false));
@@ -738,9 +736,7 @@ $('#job-form').addEventListener('submit', event => {
     drawJobs();
     selectJob(saved, Boolean(id));
     $('#job-status').textContent = '准备草稿已更新，尚未提交';
-    try {
-      sessionStorage.setItem('cq-draft-' + account.id, saved.id);
-    } catch {}
+    draftMemo.set(saved.id);
   });
 });
 for (const formId of ['file-form', 'cover-file-form'])
@@ -830,6 +826,28 @@ async function boot() {
   }
 }
 
+// The job being prepared survives a reload. Storage can throw when site data is blocked;
+// that only loses the reopen, so it is handled here once.
+const draftMemo = {
+  key: () => 'cq-draft-' + account.id,
+  get() {
+    try {
+      return sessionStorage.getItem(this.key());
+    } catch {
+      return null;
+    }
+  },
+  set(id) {
+    try {
+      sessionStorage.setItem(this.key(), id);
+    } catch {}
+  },
+  clear() {
+    try {
+      sessionStorage.removeItem(this.key());
+    } catch {}
+  }
+};
 function node(tag, text, className) {
   const el = document.createElement(tag);
   el.textContent = text;
@@ -896,9 +914,7 @@ function openPreparation(job, from = 'recommendations') {
   returnPosition = window.scrollY;
   returnFocus = document.activeElement;
   returnTab = from;
-  try {
-    sessionStorage.setItem('cq-draft-' + account.id, job.id);
-  } catch {}
+  draftMemo.set(job.id);
   tab('jobs');
   selectJob(job);
   $('#job-detail').scrollIntoView({ block: 'start' });
@@ -906,9 +922,7 @@ function openPreparation(job, from = 'recommendations') {
 }
 $('#back-opportunities').addEventListener('click', () => {
   if (allowJobSwitch()) {
-    try {
-      sessionStorage.removeItem('cq-draft-' + account.id);
-    } catch {}
+    draftMemo.clear();
     tab(returnTab);
     window.scrollTo(0, returnPosition);
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
