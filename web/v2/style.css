@@ -877,6 +877,23 @@ pre {
 .file-row small {
   margin-top: 6px;
 }
+.file-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.file-role {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent, #0b5cb5);
+  background: color-mix(in srgb, var(--accent, #0b5cb5) 12%, transparent);
+}
+.resume-baseline-summary {
+  font-weight: 600;
+}
 [role='status']:empty {
   display: none;
 }

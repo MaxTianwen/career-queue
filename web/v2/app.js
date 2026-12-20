@@ -343,9 +343,12 @@ function drawFiles(files) {
         $('#resume-name').textContent = file.name;
         $('#resume-text').textContent = reviewedResume.text;
         $('#activate-form').reset();
+        // Suggest the track from the file name; the person still confirms it.
+        if (/data/i.test(file.name)) $('#activate-form').elements.track.value = 'data';
+        else if (/\bcs\b|_cs_|software|firmware|embedded/i.test(file.name)) $('#activate-form').elements.track.value = 'cs';
         $('#resume-status').textContent = '';
         $('#resume-review').hidden = false;
-        $('#file-status').textContent = '解析完成，请核对下方文字再启用';
+        $('#file-status').textContent = '解析完成：在下方核对文字，选择 CS 或 Data 基准，勾选确认后点“启用这份简历”。';
         $('#resume-review').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }),
     remove: file =>
@@ -1221,7 +1224,25 @@ async function showResumeBindings() {
     if (ticket !== epoch) return;
     const panel = $('#resume-routing');
     panel.replaceChildren();
+    // The summary stays visible while collapsed, so it carries the current state and the way in.
+    const trackName = { cs: 'CS', data: 'Data' },
+      state = ['cs', 'data'].map(t => trackName[t] + (data.bindings[t] ? ' 已设置' : ' 未设置')).join(' · ');
+    $('#resume-binding-controls summary').textContent = '基准简历：' + state;
+    $('#resume-binding-controls summary').className = 'resume-baseline-summary';
+    if (!data.bindings.cs || !data.bindings.data) {
+      $('#resume-binding-controls').open = true;
+      panel.append(
+        node('p', '设置方法：在下方简历行点“设为基准简历”，核对文字后选择 CS 或 Data 基准，勾选确认再启用。', 'muted')
+      );
+    }
     for (const track of ['cs', 'data']) {
+      panel.append(
+        node(
+          'p',
+          trackName[track] + ' 基准：' + (data.bindings[track]?.name || '未设置'),
+          'resume-baseline-line'
+        )
+      );
       if (data.bindings[track]) {
         const clear = node('button', '解除' + track.toUpperCase() + '绑定');
         clear.type = 'button';
