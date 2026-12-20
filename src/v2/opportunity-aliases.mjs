@@ -38,10 +38,13 @@ export function projectAliases(rows, mappings) {
   }
   return result.filter(j => !removed.has(j.id));
 }
-export function installAliases(db, mappings) {
+export function installAliasTable(db) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS opportunity_aliases(alias_id TEXT PRIMARY KEY,canonical_id TEXT NOT NULL,approved_at TEXT NOT NULL,evidence TEXT NOT NULL)'
   );
+}
+export function installAliases(db, mappings) {
+  installAliasTable(db);
   for (const m of mappings) {
     const old = db.prepare('SELECT * FROM opportunity_aliases WHERE alias_id=?').get(m.alias_id);
     if (old) {

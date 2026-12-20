@@ -90,14 +90,15 @@ const sameText = (a, b) =>
     .toLowerCase()
     .match(/[\p{L}\p{N}]+/gu)
     ?.join(' ');
+export function installOfflineExchange(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS offline_packets(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),created INTEGER NOT NULL,snapshot TEXT NOT NULL);
+   CREATE TABLE IF NOT EXISTS offline_results(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),packet_id TEXT NOT NULL REFERENCES offline_packets(id),job_id TEXT NOT NULL REFERENCES jobs(id),fingerprint TEXT NOT NULL,created INTEGER NOT NULL,snapshot TEXT NOT NULL,UNIQUE(user_id,packet_id,job_id,fingerprint));`);
+}
 export class OfflineExchange {
   constructor(store) {
     this.store = store;
     this.pending = new Map();
     this.busy = false;
-    store.db
-      .exec(`CREATE TABLE IF NOT EXISTS offline_packets(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),created INTEGER NOT NULL,snapshot TEXT NOT NULL);
-   CREATE TABLE IF NOT EXISTS offline_results(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),packet_id TEXT NOT NULL REFERENCES offline_packets(id),job_id TEXT NOT NULL REFERENCES jobs(id),fingerprint TEXT NOT NULL,created INTEGER NOT NULL,snapshot TEXT NOT NULL,UNIQUE(user_id,packet_id,job_id,fingerprint));`);
   }
   async exclusive(work) {
     if (this.busy) fail(409, '另一份离线包正在处理，请稍后重试');

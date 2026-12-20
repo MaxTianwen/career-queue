@@ -1,6 +1,7 @@
 import { refreshNovelty } from './refresh-novelty.mjs';
 import { WorkspaceSecurity } from './workspace-security.mjs';
-import { readAliases, projectAliases } from './opportunity-aliases.mjs';
+import { readAliases, projectAliases, installAliasTable } from './opportunity-aliases.mjs';
+import { installOfflineExchange } from './offline-exchange.mjs';
 import { installResumeRouting, resolveResume, routingBindings, setBaseline, setOverride } from './resume-routing.mjs';
 import { ApplicationTracking, installApplicationTracking } from './application-tracking.mjs';
 import { mergePublication } from '../publication-facts.mjs';
@@ -239,6 +240,8 @@ export class WorkspaceStore {
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS question_history (job_id TEXT NOT NULL REFERENCES jobs(id), user_id TEXT NOT NULL REFERENCES users(id), revision INTEGER NOT NULL, basis TEXT NOT NULL, snapshot TEXT NOT NULL, updated INTEGER NOT NULL, archived INTEGER NOT NULL, PRIMARY KEY(job_id,revision))'
     );
+    installOfflineExchange(this.db);
+    installAliasTable(this.db);
     // Record the association known at upgrade, never claim it existed at the submission date.
     this.db
       .prepare(
@@ -799,16 +802,12 @@ export class WorkspaceStore {
           jobId: link.jobId
         });
     const history = this.schoolHistory(owner);
-    const official = this.db
-      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='school_official_cache'")
-      .get()
-      ? new Map(
-          this.db
-            .prepare('SELECT school_id,source_hash,payload FROM school_official_cache WHERE user_id=?')
-            .all(owner)
-            .map(x => [x.school_id, x])
-        )
-      : new Map();
+    const official = new Map(
+      this.db
+        .prepare('SELECT school_id,source_hash,payload FROM school_official_cache WHERE user_id=?')
+        .all(owner)
+        .map(x => [x.school_id, x])
+    );
     return items.map(item => {
       const association = history
         .filter(event => event.schoolId === item.schoolId && ['link', 'relink'].includes(event.action))
@@ -1423,9 +1422,7 @@ export class WorkspaceStore {
     return this.job(owner, id);
   }
   files(owner, { includeDeleted = false } = {}) {
-    const trash = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='file_trash'").get()
-      ? this.db.prepare('SELECT file_id,deleted_at FROM file_trash WHERE user_id=?').all(owner)
-      : [];
+    const trash = this.db.prepare('SELECT file_id,deleted_at FROM file_trash WHERE user_id=?').all(owner);
     return this.db
       .prepare('SELECT id,name,format,size,sha256,created FROM files WHERE user_id=? ORDER BY created DESC,id')
       .all(owner)
@@ -1457,9 +1454,7 @@ export class WorkspaceStore {
       if (value.resume?.id === id) roles.add('resume');
       if (value.cover?.id === id) roles.add('cover');
     }
-    const explicit = this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='file_kinds'").get()
-      ? this.db.prepare('SELECT kind FROM file_kinds WHERE user_id=? AND file_id=?').get(owner, id)?.kind
-      : null;
+    const explicit = this.db.prepare('SELECT kind FROM file_kinds WHERE user_id=? AND file_id=?').get(owner, id)?.kind;
     if (explicit) roles.add(explicit);
     return { kind: roles.size === 1 ? [...roles][0] : 'unknown', kindConflict: roles.size > 1 };
   }
@@ -1476,7 +1471,6 @@ export class WorkspaceStore {
   }
   fileOrigin(owner, id) {
     if (
-      this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='offline_results'").get() &&
       this.db
         .prepare('SELECT snapshot FROM offline_results WHERE user_id=?')
         .all(owner)
@@ -1524,7 +1518,6 @@ export class WorkspaceStore {
   }
   fileHistoryReason(owner, id, { skip = [] } = {}) {
     if (
-      this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='offline_results'").get() &&
       this.db
         .prepare('SELECT snapshot FROM offline_results WHERE user_id=?')
         .all(owner)
@@ -1541,18 +1534,27 @@ export class WorkspaceStore {
       ['application_preparation', '申请准备记录'],
       ['offline_packets', '离线任务包']
     ]) {
-      // offline_packets is created by the offline exchange, which not every store has started.
-      if (skip.includes(table) || !this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table))
-        continue;
-      if (
-        this.db
-          .prepare(`SELECT * FROM ${table} WHERE user_id=?`)
-          .all(owner)
-          .some(row => Object.values(row).some(value => typeof value === 'string' && value.includes(id)))
-      )
-        return `已关联${label}，归档后仍保留历史读取`;
+      if (skip.includes(table)) continue;
+      if (this.mentionsFile(table, owner, id)) return `已关联${label}，归档后仍保留历史读取`;
     }
     return null;
+  }
+  // Does any text column of this owner's rows in a history table contain the file id? Runs in SQLite
+  // instead of loading every row into JavaScript; the query is built once per table.
+  mentionsFile(table, owner, id) {
+    this.fileMentionQueries ??= new Map();
+    if (!this.fileMentionQueries.has(table)) {
+      const columns = this.db
+        .prepare(`PRAGMA table_info(${table})`)
+        .all()
+        .filter(c => /TEXT/i.test(c.type) && c.name !== 'user_id')
+        .map(c => `instr(${c.name}, :id) > 0`);
+      this.fileMentionQueries.set(
+        table,
+        this.db.prepare(`SELECT 1 FROM ${table} WHERE user_id=:owner AND (${columns.join(' OR ')}) LIMIT 1`)
+      );
+    }
+    return !!this.fileMentionQueries.get(table).get({ owner, id });
   }
   historyFile(owner, id) {
     const file = this.file(owner, id, { includeDeleted: true });
@@ -1648,7 +1650,6 @@ export class WorkspaceStore {
     if (!row) fail(404, '未找到这个文件');
     if (
       !includeDeleted &&
-      this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='file_trash'").get() &&
       this.db.prepare('SELECT 1 FROM file_trash WHERE user_id=? AND file_id=?').get(owner, id)
     )
       fail(409, '文件在回收站，请先还原');
@@ -1753,9 +1754,7 @@ export class WorkspaceStore {
       const preparationSize = this.db
         .prepare('SELECT coalesce(sum(length(CAST(notes AS BLOB))),0) n FROM application_preparation WHERE user_id=?')
         .get(owner).n;
-      const offlineTables = ['offline_packets', 'offline_results'].filter(table =>
-        this.db.prepare('SELECT 1 FROM sqlite_master WHERE name=?').get(table)
-      );
+      const offlineTables = ['offline_packets', 'offline_results'];
       const offlineSize = offlineTables.reduce(
         (sum, table) =>
           sum +
