@@ -131,6 +131,26 @@ export function setBaseline(store, owner, track, input) {
     .run(owner, track, parsed.fileId);
   return routingBindings(store, owner);
 }
+// Clears every CS/Data baseline and per-job choice that points at one file, so it can be deleted.
+export function unbindFile(store, owner, fileId) {
+  store.file(owner, fileId);
+  store.db.exec('BEGIN IMMEDIATE');
+  try {
+    const tracks = store.db
+      .prepare('SELECT track FROM resume_track_baselines WHERE user_id=? AND file_id=? ORDER BY track')
+      .all(owner, fileId)
+      .map(row => row.track);
+    store.db.prepare('UPDATE resume_track_baselines SET file_id=NULL WHERE user_id=? AND file_id=?').run(owner, fileId);
+    const jobs = store.db
+      .prepare('DELETE FROM job_resume_overrides WHERE user_id=? AND file_id=?')
+      .run(owner, fileId).changes;
+    store.db.exec('COMMIT');
+    return { tracks, jobs };
+  } catch (error) {
+    store.db.exec('ROLLBACK');
+    throw error;
+  }
+}
 export function setOverride(store, owner, id, input) {
   store.job(owner, id);
   if (input.fileId === null)
