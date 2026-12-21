@@ -1,6 +1,6 @@
 import { createServer } from 'node:net';
 import { spawn } from 'node:child_process';
-import { mkdirSync, openSync, closeSync, existsSync } from 'node:fs';
+import { mkdirSync, openSync, closeSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serviceMonitor, workspaceId } from '../src/background-services.mjs';
@@ -10,7 +10,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const lock = createServer(socket => socket.destroy());
 lock.on('error', error => { if (error.code !== 'EADDRINUSE') console.error(error.message); process.exit(error.code === 'EADDRINUSE' ? 0 : 1); });
 const services = [
-    ...(existsSync(resolve(root, 'private/v2-local/discovery-trigger.json')) ? [['workspace', 4322, [resolve(root, 'src/v2/server.mjs')], process.env]] : [])
+    ['workspace', 4322, [resolve(root, 'src/v2/server.mjs')], process.env]
   ].map(([name, port, argv, env]) => ({ name, port,
     ready: async () => {
       const response = await fetch('http://127.0.0.1:4322/api/health', {redirect:'error',signal:AbortSignal.timeout(2000)});
