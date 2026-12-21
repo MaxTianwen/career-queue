@@ -7,6 +7,7 @@ import { returnGuard, preserveList, viewLoader, viewNavigation, invalidatesViews
 import { mountView } from './opportunity-view.js';
 import { schoolRequirement } from './requirements.js';
 import { renderOnboarding } from './onboarding.js';
+import { jdText } from './jd-text.js';
 import {
   scoreRing,
   orderDiscovery,
@@ -796,6 +797,15 @@ for (const formId of ['file-form', 'cover-file-form'])
       }
     });
   });
+$('#job-form').elements.jd.addEventListener('paste', event => {
+  const pasted = event.clipboardData?.getData('text/plain') ?? '',
+    clean = jdText(pasted);
+  if (clean === pasted) return;
+  event.preventDefault();
+  event.target.setRangeText(clean, event.target.selectionStart, event.target.selectionEnd, 'end');
+  event.target.dispatchEvent(new Event('input'));
+  $('#job-match').replaceChildren(node('p', '已去掉粘贴内容中的 HTML 标签；保存后重新计算匹配度', 'muted'));
+});
 $('#job-form').elements.jd.addEventListener('input', () => {
   $('#job-match').replaceChildren(node('p', 'JD 已修改；保存后重新计算匹配度', 'muted'));
 });
