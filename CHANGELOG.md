@@ -1,5 +1,8 @@
 # 版本记录
 
+## 3.4.0 Excel 与 Notion 字段对齐、可选自动同步（2026-12-20）
+Excel 导出新增"使用的简历"；Notion 新增 Work mode 与 Contact 列。.env 设 NOTION_AUTO_SYNC=1 时，服务每 10 分钟把管理员有变化的申请记录推送到 Notion，默认关闭。
+
 ## 3.3.4 清理 .env.example（2026-12-20）
 删除 v1 遗留的 NOTION_DATABASE_ID、NOTION_DATA_SOURCE_ID、CAREER_KNOWLEDGE_PATH 及过时注释，只保留 Notion 申请记录同步所需的两项。
 

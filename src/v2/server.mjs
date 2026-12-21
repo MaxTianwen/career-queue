@@ -111,7 +111,11 @@ async function readNotionConfig() {
     if (error.code !== 'ENOENT') throw error;
   }
   const env = { ...process.env, ...local };
-  return { token: env.NOTION_TOKEN || '', databaseId: env.NOTION_APPLICATIONS_DATABASE_ID || '' };
+  return {
+    token: env.NOTION_TOKEN || '',
+    databaseId: env.NOTION_APPLICATIONS_DATABASE_ID || '',
+    autoSync: /^(1|true|yes)$/i.test(env.NOTION_AUTO_SYNC || '')
+  };
 }
 export function workspaceServer({
   database = resolve(root, 'private/v2-local/workspaces.sqlite'),
@@ -136,10 +140,41 @@ export function workspaceServer({
   logError = console.error,
   notionConfig = readNotionConfig,
   notionFetch = fetch,
+  notionInterval = null,
   backups = null
 } = {}) {
   const store = new WorkspaceStore(database, { now });
   let notionSyncing = false;
+  // Push one owner's records; unchanged rows cost no Notion calls beyond the column check.
+  const pushNotion = async (owner, config) => {
+    notionSyncing = true;
+    try {
+      const result = await syncApplications(
+        store.applications(owner),
+        store.notionSyncState(owner),
+        new NotionApplications({ ...config, fetchImpl: notionFetch })
+      );
+      store.saveNotionSync(owner, result.saved);
+      store.removeNotionSync(owner, result.removed);
+      const { saved, removed, ...summary } = result;
+      return summary;
+    } finally {
+      notionSyncing = false;
+    }
+  };
+  // NOTION_AUTO_SYNC=1 in .env: push administrators' records on a timer. Off by default.
+  const autoSync = async () => {
+    const config = await notionConfig();
+    if (!config.autoSync || !config.token || !config.databaseId || notionSyncing) return;
+    for (const owner of store.adminIds()) {
+      const result = await pushNotion(owner, config);
+      if (result.failed.length) logError(`Notion 自动同步：${result.failed.length} 条失败`);
+    }
+  };
+  const notionTimer =
+    notionInterval &&
+    setInterval(() => autoSync().catch(error => logError('Notion 自动同步失败：' + error.message)), notionInterval);
+  notionTimer?.unref();
   try {
     const offline = new OfflineExchange(store);
     const emailAccounts = new EmailAccounts(store, mailTransport);
@@ -422,6 +457,7 @@ export function workspaceServer({
           const config = await notionConfig();
           return json(res, 200, {
             configured: Boolean(config.token && config.databaseId),
+            autoSync: Boolean(notionTimer && config.autoSync),
             canSync: session.role === 'admin',
             ...store.notionSyncSummary(owner)
           });
@@ -433,22 +469,13 @@ export function workspaceServer({
           if (!config.token || !config.databaseId)
             fail(409, 'Notion 尚未配置：请在项目 .env 填写 NOTION_TOKEN 和 NOTION_APPLICATIONS_DATABASE_ID');
           if (notionSyncing) fail(409, '正在同步，请稍候');
-          notionSyncing = true;
+          let summary;
           try {
-            const result = await syncApplications(
-              store.applications(owner),
-              store.notionSyncState(owner),
-              new NotionApplications({ ...config, fetchImpl: notionFetch })
-            );
-            store.saveNotionSync(owner, result.saved);
-            store.removeNotionSync(owner, result.removed);
-            const { saved, removed, ...summary } = result;
-            return json(res, 200, { ...summary, ...store.notionSyncSummary(owner) });
+            summary = await pushNotion(owner, config);
           } catch (error) {
             fail(502, error.message);
-          } finally {
-            notionSyncing = false;
           }
+          return json(res, 200, { ...summary, ...store.notionSyncSummary(owner) });
         }
         if (path === '/api/applications/export.xlsx' && req.method === 'GET') {
           const bytes = applicationsWorkbook(store.applications(owner)),
@@ -887,6 +914,7 @@ export function workspaceServer({
     });
     server.requestTimeout = 30000;
     server.on('close', () => {
+      clearInterval(notionTimer);
       emailAccounts.close();
       store.close();
     });
@@ -931,7 +959,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       if (error.code !== 'ENOENT') throw error;
     }
     const backups = resolve(root, 'private/v2-backups');
-    await startWorkspace({ automationToken, backups });
+    await startWorkspace({ automationToken, backups, notionInterval: 10 * 60000 });
     // Daily automatic backup, checked hourly; a failure is logged and retried next hour.
     const check = () =>
       autoBackup({ source: resolve(root, 'private/v2-local/workspaces.sqlite'), dir: backups }).catch(error =>

@@ -2181,6 +2181,12 @@ export class WorkspaceStore {
     }
     return this.questionDraft(owner, id);
   }
+  adminIds() {
+    return this.db
+      .prepare("SELECT id FROM users WHERE role='admin'")
+      .all()
+      .map(row => row.id);
+  }
   notionSyncState(owner) {
     return new Map(
       this.db
