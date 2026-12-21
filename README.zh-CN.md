@@ -89,4 +89,5 @@ npm run test:serial
 ## 更多文档
 
 - [当前工作流](docs/current-workflow.md)
-- [发布与验证记录](docs/releases/)：按日期和版本列出每轮改动及验收范围。较早的记录仅供参考，以当前行为为准。
+- [版本记录](CHANGELOG.md)：2.11 以来各版本的改动。
+- [历史文档](docs/archive/)：v1 / v2 时代的路线图、规格与发布验证记录，仅供查阅。

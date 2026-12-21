@@ -91,4 +91,5 @@ There is no separate lint or typecheck command: run `node --check` on changed JS
 Detailed docs are in Chinese.
 
 - [Current workflow](docs/current-workflow.md)
-- [Release and verification notes](docs/releases/): changes and acceptance scope by date and version. Older notes are kept for reference; current behaviour takes precedence.
+- [Changelog](CHANGELOG.md): changes by version since 2.11.
+- [Historical documents](docs/archive/): v1/v2 roadmaps, specs and release verification notes, kept for reference.
