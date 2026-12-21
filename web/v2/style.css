@@ -1249,6 +1249,7 @@ body.signed-in > footer {
   *::before,
   *::after {
     transition: none !important;
+    animation: none !important;
     scroll-behavior: auto !important;
   }
 }

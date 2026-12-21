@@ -6,6 +6,7 @@ import { renderFiles } from './files.js';
 import { returnGuard, preserveList, viewLoader, viewNavigation, invalidatesViews } from './page-stability.js';
 import { mountView } from './opportunity-view.js';
 import { schoolRequirement } from './requirements.js';
+import { renderOnboarding } from './onboarding.js';
 import {
   scoreRing,
   orderDiscovery,
@@ -75,6 +76,8 @@ function clearPrivate(message = '') {
   $('#resume-routing').replaceChildren();
   reviewedResume = null;
   recommendations = [];
+  for (const key of Object.keys(onboardingState)) delete onboardingState[key];
+  $('#onboarding').hidden = true;
   refreshBatch = null;
   $('#resume-text').textContent = '';
   $('#resume-name').textContent = '';
@@ -244,7 +247,25 @@ function jobDirty() {
 function allowJobSwitch() {
   return (!jobDirty() && !applications.dirty()) || window.confirm('这个职位或材料区有未保存的内容。放弃修改并切换？');
 }
+// Drawn once all three facts are known, so a half-loaded page never flashes the checklist.
+const onboardingState = {};
+function drawOnboarding(update) {
+  Object.assign(onboardingState, update);
+  if (!['baseline', 'catalogue', 'prepared'].every(key => key in onboardingState)) return;
+  let storage;
+  try {
+    storage = globalThis.localStorage;
+  } catch {}
+  renderOnboarding($('#onboarding'), onboardingState, {
+    storage,
+    actions: {
+      baseline: () => document.dispatchEvent(new CustomEvent('cq:open-baseline')),
+      catalogue: () => $('#refresh-sources').click()
+    }
+  });
+}
 function drawJobs() {
+  drawOnboarding({ prepared: jobs.length > 0 });
   $('#job-count').textContent = String(
     jobs.filter(job => !job.hidden && !job.returned && !job.schoolId && !job.eligibilityExclusion).length
   );
@@ -1033,6 +1054,7 @@ async function readRecommendations(current) {
   const [data, exclusions] = await Promise.all([api('/api/recommendations'), api('/api/eligibility/exclusions')]);
   if (!current() || revision !== recommendationRevision || captured !== epoch) return;
   recommendations = data.jobs;
+  drawOnboarding({ catalogue: Boolean(data.finishedAt) || data.jobs.length > 0 });
   refreshBatch = data.refreshBatch || null;
   $('#recommendation-status').textContent = data.unsupportedType
     ? '已保存的职位类型超出本期范围，请在求职偏好中重新选择。'
@@ -1255,6 +1277,7 @@ async function showResumeBindings() {
     const trackName = { cs: 'CS', data: 'Data' },
       state = ['cs', 'data'].map(t => trackName[t] + (data.bindings[t] ? ' 已设置' : ' 未设置')).join(' · ');
     $('#resume-binding-controls summary').textContent = '基准简历：' + state;
+    drawOnboarding({ baseline: Boolean(data.bindings.cs || data.bindings.data) });
     $('#resume-binding-controls summary').className = 'resume-baseline-summary';
     if (!data.bindings.cs || !data.bindings.data) {
       $('#resume-binding-controls').open = true;
