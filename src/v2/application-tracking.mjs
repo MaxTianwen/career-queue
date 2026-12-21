@@ -123,6 +123,9 @@ export class ApplicationTracking {
         .filter(Boolean)
         .sort(),
       appliedDate = dates[0] || '';
+    // Without a real date (school Portal status only), the day the submission was first recorded here.
+    const seen = row.submissions.map(s => s.created).filter(Number.isFinite),
+      appliedSeen = !appliedDate && seen.length ? torontoDate(Math.min(...seen)) : '';
     const now = today(this.store.now());
     const waited = appliedDate ? Math.floor((Date.parse(now) - Date.parse(appliedDate)) / 86400000) : null;
     const followUp = stage === 'submitted' && waited !== null && waited >= FOLLOW_UP_DAYS;
@@ -147,6 +150,7 @@ export class ApplicationTracking {
       facts,
       factsSource: saved ? 'snapshot' : 'current',
       appliedDate,
+      appliedSeen,
       waited,
       followUp,
       systemNotes

@@ -49,7 +49,7 @@ export function applicationProperties(row) {
     },
     Company: text(f.company || row.company),
     Stage: { select: t.stageLabel ? { name: t.stageLabel } : null },
-    Applied: day(t.appliedDate),
+    Applied: day(t.appliedDate || t.appliedSeen),
     'Stage date': day(t.stageDate),
     Channels: {
       multi_select: [...new Set(row.submissions.filter(s => !s.withdrawn).map(s => channelLabel(s.channel)))].map(
@@ -64,7 +64,11 @@ export function applicationProperties(row) {
     URL: { url: f.url || null },
     'Next step': text(t.nextStep),
     Due: day(t.due ? t.due.slice(0, 10) : ''),
-    Notes: text(t.notes),
+    Notes: text(
+      [t.appliedSeen ? `申请日期为首次发现已提交的日期（${t.appliedSeen}），非实际提交日` : '', t.notes]
+        .filter(Boolean)
+        .join('\n')
+    ),
     [KEY]: text('cq:' + row.jobId)
   };
 }

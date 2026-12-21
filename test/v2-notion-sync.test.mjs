@@ -111,6 +111,15 @@ test('application properties carry the record and skip withdrawn channels', () =
   assert.deepEqual(empty.Notes.rich_text, []);
 });
 
+test('a record without a submission date uses the first-seen date and says so in Notes', () => {
+  const p = applicationProperties(row('c', { appliedDate: '', appliedSeen: '2026-11-03', notes: 'Own note' }));
+  assert.deepEqual(p.Applied.date, { start: '2026-11-03' });
+  assert.equal(
+    p.Notes.rich_text[0].text.content,
+    '申请日期为首次发现已提交的日期（2026-11-03），非实际提交日\nOwn note'
+  );
+});
+
 test('sync sets up columns, creates, skips unchanged, updates and recreates deleted pages', async () => {
   const fake = fakeNotion(),
     state = new Map();
