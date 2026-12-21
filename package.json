@@ -1,6 +1,6 @@
 {
   "name": "career-queue",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,9 +13,6 @@
     "backup:v2": "node scripts/v2-backup.mjs create",
     "restore:v2": "node scripts/v2-backup.mjs restore",
     "recover:v2": "node scripts/v2-recover-account.mjs",
-    "test:serial": "node scripts/run-tests.mjs --serial",
-    "test:school:native": "node scripts/test-school-current-native.mjs",
-    "test:school:ui": "node scripts/test-school-current-ui.mjs",
-    "test:school:selected": "node scripts/test-school-selected-ui.mjs"
+    "test:serial": "node scripts/run-tests.mjs --serial"
   }
 }

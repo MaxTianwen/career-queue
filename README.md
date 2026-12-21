@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 A local-first workspace for Canadian co-op and internship applications. It finds and filters public postings, merges in school postings you import yourself, scores postings against your baseline resume, and records every application (including the resume and cover letter file names sent) and what happened next. Resumes and cover letters are tailored outside the app (for example with Claude); the app does not generate materials. **It never submits an application for you.**
 
-Stack: plain Node.js HTTP server, vanilla JavaScript/HTML/CSS, SQLite (`node:sqlite`), Python for document handling, and a browser extension. No React or Express, and no paid model API.
+Stack: plain Node.js HTTP server, vanilla JavaScript/HTML/CSS, SQLite (`node:sqlite`), and Python for document handling. No React or Express, and no paid model API.
 
 ## Run
 
@@ -51,10 +51,6 @@ Resume text extraction, file preview and the full integration tests need Python.
 - The baseline resume is only used for scoring: upload it under My Files, choose "设为基准简历" (set as baseline), check the extracted text, then enable it as the CS or Data baseline. Each posting is scored against the baseline that matches its duties.
 - Deleted files go to a trash bin where they can be restored or permanently deleted. Files still referenced by history cannot be permanently deleted, so that history stays readable.
 - Each account holds up to 20 files and 20 MB in total, trash included.
-
-## Browser extension
-
-Extension **0.3.8** reads the school posting detail page you have open. The result is previewed in the workspace and imported only after you confirm; it never opens pages or applies on its own. See the [extension guide](browser-extension/README.md).
 
 ## Testing
 

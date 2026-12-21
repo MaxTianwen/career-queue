@@ -1,6 +1,5 @@
 import { inOpportunityScope } from '../start-terms.mjs';
 import { EmailAccounts } from './email-accounts.mjs';
-import { schoolCapture } from './school-capture.mjs';
 import { cachedClassification } from './resume-routing.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -33,7 +32,6 @@ const assets = new Map([
   ['/src/deadlines.mjs', ['../../src/deadlines.mjs', 'text/javascript']],
   ['/src/toronto-date.mjs', ['../../src/toronto-date.mjs', 'text/javascript']],
   ['/editorial.css', ['editorial.css', 'text/css']],
-  ['/school-capture-ui.js', ['school-capture-ui.js', 'text/javascript']],
   ['/src/job-category.mjs', ['../../src/job-category.mjs', 'text/javascript']],
   ['/src/job-country.mjs', ['../../src/job-country.mjs', 'text/javascript']],
   ['/src/internship-options.mjs', ['../../src/internship-options.mjs', 'text/javascript']],
@@ -418,8 +416,6 @@ export function workspaceServer({
               ? store.voidApplicationStage(owner, stage[1], stage[2], await input())
               : store.addApplicationStage(owner, stage[1], await input())
           );
-        if (['/api/school/capture-preview', '/api/school/capture-import'].includes(path) && req.method === 'POST')
-          return json(res, 200, schoolCapture(store, owner, await input(), path.endsWith('capture-import')));
         if (path === '/api/school/opportunities' && req.method === 'GET')
           return json(
             res,

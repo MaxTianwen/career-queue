@@ -1,5 +1,4 @@
 import { node } from './dom.js';
-import { capturePanel } from './school-capture-ui.js';
 import { preserveList } from './page-stability.js';
 import { safeHref } from './safe-url.js';
 import { mountView } from './opportunity-view.js';
@@ -36,16 +35,6 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
     $('#school-import-changes').replaceChildren();
     $('#school-import-summary').textContent = '';
   }
-  const capture = capturePanel({
-    form,
-    api,
-    action,
-    refresh: async () => {
-      await refreshOpportunities();
-      await refresh();
-      await jobsChanged();
-    }
-  });
   const labels = {
     company: '学校公司名称',
     title: '学校职位名称',
@@ -737,7 +726,6 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
     refreshOpportunities,
     clear: () => {
       cancelListPreview();
-      capture.clear();
       refreshRevision++;
       opportunities = [];
       $('#school-jobs-list').replaceChildren();
