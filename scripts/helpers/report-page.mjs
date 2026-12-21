@@ -35,14 +35,15 @@ export async function runReportPage({ url, profile, width, height, ready, timeou
   };
   try {
     const base = 'http://127.0.0.1:' + (await waitForDevToolsPort(profile, child));
-    for (const end = Date.now() + timeoutMs; !ready() && Date.now() < end; )
-      await new Promise(r => setTimeout(r, 100));
+    for (const end = Date.now() + timeoutMs; !ready() && Date.now() < end; ) await new Promise(r => setTimeout(r, 100));
     const read = path => fetch(base + path, { signal: AbortSignal.timeout(5000) }).then(r => r.json());
     // Edge may open its own welcome/sync tab beside ours; pick the tab on the test server.
     const origin = new URL(url).origin;
     const page = (await read('/json/list')).find(target => target.type === 'page' && target.url.startsWith(origin));
     if (page && (screenshot || dom)) {
       const send = await open(page.webSocketDebuggerUrl);
+      if (process.env.CQ_UI_DARK)
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
       if (screenshot) {
         const { data } = await send('Page.captureScreenshot', { format: 'png' });
         if (data) await writeFile(screenshot, Buffer.from(data, 'base64'));
