@@ -65,7 +65,7 @@ test('bounded migration preview is read-only, import is atomic and repeatable ac
   const reopened = new WorkspaceStore(f.path); t.after(() => reopened.close());
   assert.deepEqual(importMigration(reopened, f.owner, data, confirmed), receipt);
   assert.equal(f.store.application(f.owner, receipt.jobId).submissions.length, 0);
-  assert.equal(f.store.application(f.owner, receipt.jobId).versions.length, 0);
+  assert.equal(f.store.db.prepare('SELECT count(*) n FROM materials WHERE job_id=?').get(receipt.jobId).n, 0);
   assert.equal(f.store.activeResume(f.owner), null);
   assert.throws(() => importMigration(f.store, f.owner, { ...data, record: { ...data.record, jd: 'Changed' } }, confirmed), { status: 409 });
 });

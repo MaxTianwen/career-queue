@@ -89,14 +89,6 @@ test('disable during private export prevents returning bytes; backup restore rev
  const folder=resolve('output/test-runs','security-backup-'+randomUUID());await mkdir(folder,{recursive:true});await backupWorkspace(f.database,folder+'/backup');await restoreWorkspace(folder+'/backup',folder+'/restored');const restored=new WorkspaceStore(folder+'/restored/workspaces.sqlite');try{assert.throws(()=>restored.security.invitation(invite.code,'pending'),{status:403});assert.equal(restored.session(a.token),null);assert.ok(restored.security.users(f.admin.id).find(u=>u.id===a.user.id).disabledAt);assert.equal(restored.registrationOpen(),false);}finally{restored.close();}
 });
 
-test('disabling an account invalidates its browser pairing code while retaining private answers',async t=>{
- const f=await fixture(t),a=await f.member('alice'),url='https://job-boards.greenhouse.io/test/jobs/123',j=f.s.saveJob(a.user.id,{company:'Synthetic',title:'Intern',url});
- const draft={form:{title:'Synthetic',source:'https://boards-api.greenhouse.io/v1/boards/test/jobs/123?questions=true',checkedAt:new Date().toISOString(),notice:'Local',warnings:[],questions:[{section:'申请问题',label:'First Name',required:true,fields:[{type:'input_text',options:[]}]}]},answers:[{selected:true,answer:'Synthetic'}]};
- const state=f.s.saveQuestionDraft(a.user.id,j.id,{...f.s.questionDraft(a.user.id,j.id),draft});
- const grant=await f.call('/api/jobs/'+j.id+'/browser-fill-code',{auth:a,method:'POST',value:{revision:state.revision,basis:state.basis,confirmed:true}});assert.equal(grant.status,200);
- f.s.security.status(f.admin.id,a.user.id,{disabled:true,revision:0,confirmed:true});
- const result=await f.call('/api/browser-fill/preview',{method:'POST',headers:{Origin:'chrome-extension://'+'a'.repeat(32),Authorization:'Bearer '+grant.data.code,'Sec-Fetch-Site':'cross-site'},value:{targetUrl:url}});assert.equal(result.status,403);assert.deepEqual(f.s.questionDraft(a.user.id,j.id).draft,draft);
-});
 test('failed invitation transaction rolls back consumption and user; each expensive resource has independent quotas',async t=>{
  const f=await fixture(t),i=f.invite('rollback');f.s.db.exec("CREATE TRIGGER reject_security_event BEFORE INSERT ON security_events WHEN NEW.action='invite-redeemed' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END");
  await assert.rejects(f.s.authenticate({username:'rollback',password,invitation:i.code},true));assert.equal(f.s.db.prepare("SELECT count(*) n FROM users WHERE username='rollback'").get().n,0);assert.equal(f.s.security.invitation(i.code,'rollback').used_by,null);f.s.db.exec('DROP TRIGGER reject_security_event');assert.ok((await f.s.authenticate({username:'rollback',password,invitation:i.code},true)).user.id);

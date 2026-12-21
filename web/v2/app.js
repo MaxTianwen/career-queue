@@ -1,4 +1,3 @@
-import { batchPreparation } from './batch-preparation.js';
 import { node } from './dom.js';
 import { filePreview } from './file-preview.js';
 import { safeHref } from './safe-url.js';
@@ -18,12 +17,10 @@ import {
   deadlineSummary,
   factBadges,
   factsLabel,
-  preparationRoute,
   matchesOpportunity,
-  mountFilters,
-  platform
+  mountFilters
 } from './opportunity.js';
-import { applicationWorkspace } from './application.js';
+import { applicationWorkspace, claudeBrief, copyText } from './application.js';
 import { schoolWorkspace } from './school.js';
 import { refreshController } from './refresh-controller.js';
 const $ = selector => document.querySelector(selector);
@@ -64,7 +61,6 @@ let account = null,
 const channel = new BroadcastChannel('career-queue-v2-account');
 function clearPrivate(message = '') {
   fileViewer.clear(false);
-  batch.clear();
   viewReads.invalidate();
   navigation.reset();
   document.body.classList.remove('session-check');
@@ -188,11 +184,11 @@ function tab(name) {
 function renderTab(name) {
   if (name === 'school') name = 'school-jobs';
   const labels = {
-    recommendations: ['发现机会', '筛选适合你的机会，直接开始准备。'],
+    recommendations: ['发现机会', '筛选适合你的机会，复制给 Claude 定制材料。'],
     'school-jobs': ['学校职位', '导入学校列表，与官网申请分开跟进。'],
     applications: ['申请记录', '只记录真实提交；误标可以撤回。'],
     files: ['我的文件', '原始简历与准备好的材料。'],
-    jobs: ['准备申请', '围绕这份职位，完成需要的材料。'],
+    jobs: ['岗位详情', '看 JD 和匹配分，复制给 Claude 定制材料；投递后在这里登记。'],
     security: ['账号设置', '管理本机账号。']
   };
   document.body.dataset.view = name;
@@ -213,10 +209,7 @@ function selectJob(job, preserveApplication = false) {
   $('#job-edit-details').open = !job || !job.jd;
   $('#selected-job-summary').textContent = job
     ? job.company + ' · ' + job.title + ' · ' + factsLabel(job)
-    : '从链接或 JD 开始准备';
-  $('#preparation-route').textContent = preparationRoute(job);
-  $('#browser-assistant').hidden = !job || !platform(job.url).questions;
-  $('#read-application-form').hidden = !job || !platform(job.url).questions;
+    : '从链接或 JD 添加岗位';
   if (preserveApplication)
     applications.refresh().catch(error => {
       $('#application-status').textContent = `职位已保存；材料区刷新失败：${error.message}`;
@@ -852,7 +845,7 @@ const sessionReturn = returnGuard({
     document.body.classList.toggle('session-check', value);
     $('#workspace').inert = value;
   },
-  clearPreview: () => applications.clearPreview(),
+  clearPreview: () => fileViewer.clear(false),
   invalid: () => clearPrivate('会话已变化，请重新登录。')
 });
 window.addEventListener('pagehide', () => sessionReturn.hide());
@@ -952,9 +945,6 @@ function matchView(match, job, { showScore = true } = {}) {
   }
   return box;
 }
-$('#prepare-baseline').addEventListener('click', () => {
-  if (allowJobSwitch()) tab('files');
-});
 let returnTab = 'recommendations',
   returnPosition = 0,
   returnFocus = null;
@@ -975,27 +965,6 @@ $('#back-opportunities').addEventListener('click', () => {
     window.scrollTo(0, returnPosition);
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
   }
-});
-const batch = batchPreparation({
-  host: $('#recommendations-list'),
-  api,
-  inspectJob: (job, choose = false, detail) => {
-    detail.hidden = false;
-    detail.replaceChildren(matchView(job.match, job, { showScore: false }), node('pre', job.jd || '暂无完整JD'));
-    detail.tabIndex = -1;
-    detail.focus({ preventScroll: true });
-    if (choose) openResumeChoice(job, detail.querySelector('.match-view'));
-  },
-  preview: file => fileViewer.open(file),
-  download: downloadFile,
-  openJob: async id => {
-    if (!allowJobSwitch()) return;
-    const job = await api('/api/jobs/' + id);
-    jobs = [job, ...jobs.filter(j => j.id !== id)];
-    drawJobs();
-    openPreparation(job);
-  },
-  changed: () => drawRecommendations()
 });
 const discoveryFilters = mountFilters($('#discovery-filters'), () => {
   visibleRecommendations = 20;
@@ -1242,10 +1211,10 @@ function drawRecommendations() {
     link.className = 'button-link';
     link.addEventListener('click', event => event.stopPropagation());
     let savedJob = job.draftIds?.length === 1 ? jobs.find(row => job.draftIds.includes(row.id)) : null;
-    const prepare = node('button', savedJob ? '继续准备申请' : '准备申请');
+    const prepare = node('button', savedJob ? '查看岗位' : '打开岗位');
     prepare.type = 'button';
     prepare.className = 'primary';
-    const submitted = node('button', '已提交？');
+    const submitted = node('button', '已投递？');
     submitted.type = 'button';
     submitted.className = 'quiet';
     const status = node('p', '');
@@ -1258,13 +1227,10 @@ function drawRecommendations() {
         else savedJob = await api('/api/jobs/' + savedJob.id);
         jobs = [savedJob, ...jobs.filter(row => row.id !== savedJob.id)];
         drawJobs();
-        prepare.textContent = '继续准备申请';
-        status.textContent = '已打开准备，尚未提交。';
+        prepare.textContent = '查看岗位';
+        status.textContent = '已打开岗位。';
         openPreparation(savedJob);
-        if (confirmResult) {
-          $('#submission-details').open = true;
-          $('#confirmation-form').scrollIntoView({ block: 'start' });
-        }
+        if (confirmResult) $('#confirmation-form').scrollIntoView({ block: 'start' });
       });
     }
     prepare.addEventListener('click', () => prepareHere());
@@ -1272,8 +1238,16 @@ function drawRecommendations() {
     const actions = node('div', '', 'card-actions');
     actions.append(prepare);
     if (job.url) actions.append(link);
-    // Batch selection sits with the other actions, after the company and title have been read.
-    actions.append(batch.checkbox(job));
+    const copy = node('button', '复制给 Claude');
+    copy.type = 'button';
+    copy.className = 'quiet';
+    copy.addEventListener('click', () =>
+      action(status, async () => {
+        await copyText(claudeBrief(job));
+        status.textContent = job.jd?.trim() ? '已复制公司、职位、链接和 JD。' : '已复制公司、职位和链接；这条没有 JD。';
+      })
+    );
+    actions.append(copy);
     detail.append(submitted);
     card.append(detail, actions, status);
     $('#recommendations-list').append(card);
@@ -1462,8 +1436,7 @@ const applications = applicationWorkspace({
     if (job && allowJobSwitch()) {
       openPreparation(job, 'applications');
     }
-  },
-  filesChanged: refreshFiles
+  }
 });
 const school = schoolWorkspace({
   api,

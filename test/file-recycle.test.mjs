@@ -30,7 +30,7 @@ test('HTTP filename encoding, CSRF, ownership and trash/restore routes use isola
  assert.equal((await call('trash')).status,200);
  const historical=await fetch(origin+'/api/files/'+f.id,{headers:a});assert.equal(historical.status,200);assert.deepEqual(Buffer.from(await historical.arrayBuffer()),bytes);
  assert.equal((await fetch(origin+'/api/files/'+f.id,{headers:b})).status,404);
- assert.equal((await call('history-preview')).status,200);assert.equal((await call('history-preview',b)).status,404);assert.equal((await call('preview')).status,409);assert.equal((await call('parse')).status,409);
+ assert.equal((await call('view')).status,200);assert.equal((await call('view',b)).status,404);assert.equal((await call('parse')).status,409);
  assert.equal(store.db.prepare('SELECT count(*) n FROM pdf_reviews').get().n,0);assert.equal(JSON.stringify(store.db.prepare('SELECT * FROM migration_receipts').all()),receipt);assert.equal(store.job(owner,job.id).notes,'unchanged note');store.close();
  assert.equal((await call('restore')).status,200);
  assert.equal((await fetch(origin+'/files.js')).status,200);

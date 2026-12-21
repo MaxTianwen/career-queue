@@ -1,9 +1,6 @@
-import { OfflineExchange } from './offline-exchange.mjs';
 import { inOpportunityScope } from '../start-terms.mjs';
 import { EmailAccounts } from './email-accounts.mjs';
 import { schoolCapture } from './school-capture.mjs';
-import { browserFillBridge } from './browser-fill.mjs';
-import { rehearsalFields } from './fill-rehearsal.mjs';
 import { cachedClassification } from './resume-routing.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -13,23 +10,17 @@ import { WorkspaceStore, FILE_BYTES, SESSION_MS, fail } from './store.mjs';
 import { extractResume, extractDocumentText, scoreFor, resumeProfile } from './resume.mjs';
 import { fetchCatalogue, recommend } from './catalogue.mjs';
 import { renderPdf } from './pdf-preview.mjs';
-import { prepareWord, generateWord, prepareWordEdit, editWord } from './generation.mjs';
 import { digest } from './resume.mjs';
-import { deadlineExpired, extractDeadline } from '../deadlines.mjs';
-import { availabilityGate } from './availability.mjs';
 import { workspaceId } from '../background-services.mjs';
 import { CatalogueRunner } from './discovery-runner.mjs';
 import { autoBackup, listBackups } from './auto-backup.mjs';
-import { readGreenhouseForm } from './greenhouse-form.mjs';
-import { exportArchive, wordWorkUsage } from './data.mjs';
+import { exportArchive } from './data.mjs';
 import { applicationsWorkbook } from './xlsx.mjs';
 import { NotionApplications, syncApplications } from './notion-sync.mjs';
 import { parseEnv } from 'node:util';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const assets = new Map([
-  ['/offline-exchange-ui.js', ['offline-exchange-ui.js', 'text/javascript']],
-  ['/batch-preparation.js', ['batch-preparation.js', 'text/javascript']],
   ['/src/start-terms.mjs', ['../../src/start-terms.mjs', 'text/javascript']],
   ['/file-preview.js', ['file-preview.js', 'text/javascript']],
   ['/safe-url.js', ['safe-url.js', 'text/javascript']],
@@ -55,7 +46,6 @@ const assets = new Map([
   ['/refresh-controller.js', ['refresh-controller.js', 'text/javascript']],
   ['/src/resume-track.mjs', ['../../src/resume-track.mjs', 'text/javascript']],
   ['/opportunity.js', ['opportunity.js', 'text/javascript']],
-  ['/question-diff.js', ['question-diff.js', 'text/javascript']],
   ['/', ['index.html', 'text/html']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/application.js', ['application.js', 'text/javascript']],
@@ -123,14 +113,7 @@ export function workspaceServer({
   discover = fetchCatalogue,
   preview = renderPdf,
   documentText = extractDocumentText,
-  prepare = prepareWord,
-  generate = generateWord,
-  prepareEdit = prepareWordEdit,
-  edit = editWord,
   archive = exportArchive,
-  workUsage = wordWorkUsage,
-  availability,
-  applicationForm = readGreenhouseForm,
   mailTransport = null,
   legacyRegistration = false,
   httpServer = null,
@@ -173,15 +156,11 @@ export function workspaceServer({
     setInterval(() => autoSync().catch(error => logError('Notion 自动同步失败：' + error.message)), notionInterval);
   notionTimer?.unref();
   try {
-    const offline = new OfflineExchange(store);
     const emailAccounts = new EmailAccounts(store, mailTransport);
-    const bridge = browserFillBridge(store);
-    const gate = availabilityGate(store, availability);
     const runner = new CatalogueRunner(store, {
       discover: discover === fetchCatalogue ? () => fetchCatalogue({ cachedJobs: store.catalogue().jobs }) : discover
     });
     let parsing = false;
-    let generating = false;
     let exporting = false;
     // Per-owner list cache: same data version within the same minute gives the same list. The minute
     // bounds time-based facts (deadlines, today/yesterday); refresh status is added live by the caller.
@@ -240,27 +219,14 @@ export function workspaceServer({
         const host = `127.0.0.1:${server.address().port}`,
           origin = `http://${host}`;
         const path = new URL(req.url, origin).pathname;
-        const bridgePath = /^\/api\/browser-fill\/(preview|confirm)$/.test(path);
-        const extensionOrigin = /^chrome-extension:\/\/[a-p]{32}$/.test(req.headers.origin ?? '');
-        const extensionRequest = bridgePath && extensionOrigin && ['POST', 'OPTIONS'].includes(req.method);
-        if (extensionRequest) {
-          res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
-          res.setHeader('Vary', 'Origin');
-          res.setHeader('Access-Control-Allow-Methods', 'POST');
-          res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-        }
         if (
           req.headers.host !== host ||
-          (!extensionRequest &&
-            ((req.headers.origin && req.headers.origin !== origin) || req.headers['sec-fetch-site'] === 'cross-site'))
+          (req.headers.origin && req.headers.origin !== origin) ||
+          req.headers['sec-fetch-site'] === 'cross-site'
         )
           fail(403, '仅允许本机工作区访问');
-        if (extensionRequest && req.method === 'OPTIONS') {
-          res.writeHead(204);
-          return res.end();
-        }
         const mutation = !['GET', 'HEAD'].includes(req.method);
-        if (mutation && !extensionRequest && req.headers.origin !== origin) fail(403, '请求来源不正确');
+        if (mutation && req.headers.origin !== origin) fail(403, '请求来源不正确');
         if (req.method === 'GET' && assets.has(path)) {
           const [name, type] = assets.get(path);
           res.setHeader('Content-Type', `${type}; charset=utf-8`);
@@ -309,12 +275,6 @@ export function workspaceServer({
           res.setHeader('Set-Cookie', cookie(account.token));
           return json(res, 200, { user: account.user, csrf: account.csrf, expires: account.expires });
         }
-        if (bridgePath && req.method === 'POST') {
-          if (!extensionRequest) fail(403, '仅支持本机浏览器扩展连接');
-          const value = await jsonBody(req),
-            code = req.headers.authorization?.replace(/^Bearer /, '');
-          return json(res, 200, bridge.use(code, value, path.endsWith('/confirm')));
-        }
         const token = tokenFrom(req),
           session = store.session(token);
         if (!session) fail(401, '请重新登录');
@@ -334,24 +294,6 @@ export function workspaceServer({
             csrf: session.csrf,
             expires: session.expires
           });
-        if (path.startsWith('/api/offline/')) {
-          const alive = () => !!store.session(token);
-          if (req.method === 'GET' && path === '/api/offline/results') return json(res, 200, offline.list(owner));
-          if (req.method === 'POST') {
-            store.security.resource(owner, path === '/api/offline/jd-preview' ? 'preview' : 'export');
-            if (path === '/api/offline/jd-preview') return json(res, 200, offline.previewJobs(owner, await input()));
-            if (path === '/api/offline/export')
-              return json(res, 200, await offline.export(owner, await input(), alive));
-            if (path === '/api/offline/import-preview') {
-              const bytes = await body(req, 25 * 1024 * 1024);
-              if (!alive()) fail(401, '请重新登录');
-              return json(res, 200, await offline.preview(owner, bytes, session.csrf, alive));
-            }
-            if (path === '/api/offline/import-confirm')
-              return json(res, 200, offline.confirm(owner, await input(), session.csrf));
-          }
-          fail(404, '离线接口不存在');
-        }
         if (req.method === 'POST' && path === '/api/account/password') {
           const result = await store.changePassword(token, await input());
           res.setHeader('Set-Cookie', cookie('', 0));
@@ -386,15 +328,13 @@ export function workspaceServer({
               ? 'upload'
               : /\/parse$/.test(path)
                 ? 'parse'
-                : /\/(?:(?:history-)?preview|view)$/.test(path) && path.startsWith('/api/files/')
+                : /\/view$/.test(path) && path.startsWith('/api/files/')
                   ? 'preview'
-                  : /\/(?:generation(?:-draft)?|edit|edit-draft)$/.test(path)
-                    ? 'generation'
-                    : path === '/api/data/export'
-                      ? 'export'
-                      : /^\/api\/recommendations\/(update|refresh)$/.test(path)
-                        ? 'refresh'
-                        : null;
+                  : path === '/api/data/export'
+                    ? 'export'
+                    : /^\/api\/recommendations\/(update|refresh)$/.test(path)
+                      ? 'refresh'
+                      : null;
           if (kind) store.security.resource(owner, kind);
         }
         if (req.method === 'POST' && path === '/api/logout') {
@@ -406,11 +346,7 @@ export function workspaceServer({
           return json(res, 200, store.preferences(owner, req.method === 'PUT' ? await input() : undefined));
         if (path === '/api/data/migrations' && req.method === 'GET')
           return json(res, 200, store.migrationReceipts(owner));
-        if (path === '/api/data/usage' && req.method === 'GET') {
-          const work = await workUsage(owner);
-          if (!store.session(token)) fail(401, '请重新登录');
-          return json(res, 200, { ...store.usage(owner), wordWork: { count: work, maxCount: 50 } });
-        }
+        if (path === '/api/data/usage' && req.method === 'GET') return json(res, 200, store.usage(owner));
         if (path === '/api/data/export' && req.method === 'POST') {
           if (exporting) fail(409, '正在准备另一份导出，请稍后重试');
           exporting = true;
@@ -522,154 +458,8 @@ export function workspaceServer({
           return json(res, 200, store.schoolPreview(owner, (await input()).text));
         if (path === '/api/school/import' && req.method === 'POST')
           return json(res, 200, store.importSchool(owner, await input()));
-        const correction = path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/submissions\/([a-f0-9-]{36})\/corrections$/);
-        if (correction && req.method === 'POST')
-          return json(res, 200, store.correctSubmission(owner, correction[1], correction[2], await input()));
-        const availabilityPath = path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/availability$/);
-        if (availabilityPath && req.method === 'POST') {
-          await input();
-          const result = await gate.refresh(owner, availabilityPath[1], session.csrf);
-          if (!store.session(token)) fail(401, '请重新登录');
-          return json(res, 200, result);
-        }
-        const editing = path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/generation\/([a-f0-9-]{36})\/(edit-draft|edit)$/);
-        if (editing && req.method === 'POST') {
-          const [, id, parentId, operation] = editing,
-            value = await input();
-          const parent = store.generatedResumes(owner, id).find(row => row.id === parentId);
-          if (!parent) fail(404, '未找到此岗位的生成稿');
-          const context = store.materialContext(
-            owner,
-            id,
-            parent.snapshot.context.selectedResume ? parent.snapshot.context.resume.fileId : null
-          );
-          if (parent.stale || !context.ready) fail(409, '岗位或当前简历已变化，请重新生成后编辑');
-          if (deadlineExpired(extractDeadline(context.job).deadline, new Date(store.now())))
-            fail(409, 'JD 中的明确截止时间已过，不能继续准备材料');
-          if (
-            operation === 'edit' &&
-            (value.contextHash !== context.hash || value.confirmed !== true || value.openConfirmed !== true)
-          )
-            fail(409, '请核对修改、当前依据，并确认岗位仍开放');
-          if (generating) fail(409, '另一个 Word 任务正在处理，请稍后重试');
-          const checked =
-            operation === 'edit-draft'
-              ? await gate.refresh(owner, id, session.csrf)
-              : (gate.require(owner, id, session.csrf, value), value.availability);
-          if (checked.status === 'closed') fail(409, `岗位已关闭：${checked.evidence}`);
-          if (!store.session(token)) fail(401, '请重新登录');
-          const file = store.file(owner, parent.docxId);
-          if (generating) fail(409, '另一个 Word 任务正在处理，请稍后重试');
-          generating = true;
-          try {
-            const result =
-              operation === 'edit-draft'
-                ? await prepareEdit(owner, context, file)
-                : await edit(owner, context, file, value);
-            if (!store.session(token)) fail(401, '请重新登录；未保存修改稿');
-            if (!store.generationContextMatches(owner, id, context)) fail(409, '岗位或简历已变化，未保存修改稿');
-            if (operation === 'edit-draft')
-              return json(res, 200, { ...result, contextHash: context.hash, parentId, availability: checked });
-            gate.require(owner, id, session.csrf, value);
-            const fingerprint = digest(JSON.stringify({ context: context.hash, parentId, review: result.review }));
-            return json(res, 200, store.saveGenerated(owner, id, context, result, fingerprint, parentId));
-          } finally {
-            generating = false;
-          }
-        }
-        const word = path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/(generation|generation-draft)$/);
-        if (word) {
-          const [, id, operation] = word;
-          store.job(owner, id);
-          if (operation === 'generation' && req.method === 'GET')
-            return json(res, 200, store.generatedResumes(owner, id));
-          if (req.method === 'POST') {
-            const value = await input(),
-              context = store.materialContext(owner, id, value.resumeFileId || null);
-            if (!context.ready) fail(409, '请先保存 JD 并启用自己的 Word 简历');
-            if (deadlineExpired(extractDeadline(context.job).deadline, new Date(store.now())))
-              fail(409, 'JD 中的明确申请截止时间已过，不能继续生成');
-            const file = store.file(owner, context.resume.fileId);
-            if (file.format !== 'docx') fail(409, '严格版式生成需要启用同版 Word；不会沿用旧模板');
-            if (generating) fail(409, '另一个简历正在生成，请稍后重试');
-            if (operation === 'generation' && (value.contextHash !== context.hash || value.openConfirmed !== true))
-              fail(409, '请核对岗位与简历，并确认岗位仍开放');
-            const checked =
-              operation === 'generation-draft'
-                ? await gate.refresh(owner, id, session.csrf)
-                : (gate.require(owner, id, session.csrf, value), value.availability);
-            if (checked.status === 'closed') fail(409, `岗位已关闭：${checked.evidence}`);
-            if (!store.session(token)) fail(401, '请重新登录');
-            if (generating) fail(409, '另一个 Word 任务正在处理，请稍后重试');
-            generating = true;
-            try {
-              const result =
-                operation === 'generation-draft'
-                  ? await prepare(owner, context, file)
-                  : await generate(owner, context, file, value);
-              if (!store.session(token)) fail(401, '请重新登录；未保存生成材料');
-              if (!store.generationContextMatches(owner, id, context)) fail(409, '岗位或简历已变化，请重新准备对照');
-              if (operation === 'generation-draft')
-                return json(res, 200, { ...result, contextHash: context.hash, availability: checked });
-              gate.require(owner, id, session.csrf, value);
-              const fingerprint = digest(
-                JSON.stringify({ context: context.hash, fingerprint: value.fingerprint, decisions: value.decisions })
-              );
-              return json(res, 200, store.saveGenerated(owner, id, context, result, fingerprint));
-            } finally {
-              generating = false;
-            }
-          }
-        }
-        const formPath = path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/application-form$/);
-        if (formPath && req.method === 'POST') {
-          const value = await input(),
-            id = formPath[1],
-            before = store.preparation(owner, id);
-          if (value.basis !== before.basis) fail(409, '岗位依据已变化，请先刷新准备区');
-          let result;
-          try {
-            result = await applicationForm(store.job(owner, id).url);
-          } catch {
-            fail(422, 'Greenhouse 申请表暂无法读取；请核实官方链接，或在官网查看并手动整理问题。原草稿未改。');
-          }
-          if (!store.session(token)) fail(401, '请重新登录');
-          if (store.preparation(owner, id).basis !== before.basis) fail(409, '读取期间依据已变化，请重试');
-          return json(res, 200, { ...result, basis: before.basis });
-        }
-        const pair = path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/browser-fill-code$/);
-        if (pair && req.method === 'POST') return json(res, 200, bridge.issue(owner, pair[1], token, await input()));
-        const rehearsal = path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/fill-rehearsal$/);
-        if (rehearsal && req.method === 'POST') {
-          const value = await input(),
-            current = store.questionDraft(owner, rehearsal[1]);
-          if (!current.draft || current.stale || value.revision !== current.revision || value.basis !== current.basis)
-            fail(409, '请先保存并核对当前逐题草稿，再重新预演');
-          const plan = {
-            ...rehearsalFields(current.draft),
-            source: current.draft.form.source,
-            revision: current.revision,
-            basis: current.basis
-          };
-          const fingerprint = digest(JSON.stringify(plan));
-          if (value.fingerprint !== undefined && (value.confirmed !== true || value.fingerprint !== fingerprint))
-            fail(409, '填写内容已变化或尚未确认，请重新预演');
-          return json(res, 200, { ...plan, fingerprint, mode: 'local-simulation' });
-        }
-        const questionHistory = path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/question-history\/(\d+)$/);
-        if (questionHistory && req.method === 'GET')
-          return json(res, 200, store.questionHistory(owner, questionHistory[1], Number(questionHistory[2])));
         if (path === '/api/withdrawn-applications' && req.method === 'GET')
           return json(res, 200, store.withdrawnApplications(owner));
-        const confirmationMaterial = path.match(
-          /^\/api\/jobs\/([a-f0-9-]{36})\/submission-confirmations\/([a-f0-9-]{36})\/material$/
-        );
-        if (confirmationMaterial && req.method === 'PUT')
-          return json(
-            res,
-            200,
-            store.linkConfirmationMaterial(owner, confirmationMaterial[1], confirmationMaterial[2], await input())
-          );
         const confirmationChange = path.match(
           /^\/api\/jobs\/([a-f0-9-]{36})\/submission-confirmations\/([a-f0-9-]{36})\/changes$/
         );
@@ -679,27 +469,14 @@ export function workspaceServer({
             200,
             store.changeConfirmation(owner, confirmationChange[1], confirmationChange[2], await input())
           );
-        const application = path.match(
-          /^\/api\/jobs\/([a-f0-9-]{36})\/(application|preparation|question-draft|channel|materials|submission|submission-confirmation)$/
-        );
+        const application = path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/(application|channel|submission-confirmation)$/);
         if (application) {
           const [, id, operation] = application;
-          if (operation === 'question-draft' && req.method === 'GET')
-            return json(res, 200, store.questionDraft(owner, id));
-          if (operation === 'question-draft' && req.method === 'PUT')
-            return json(res, 200, store.saveQuestionDraft(owner, id, await input()));
-          if (operation === 'preparation' && req.method === 'GET') return json(res, 200, store.preparation(owner, id));
-          if (operation === 'preparation' && req.method === 'PUT')
-            return json(res, 200, store.savePreparation(owner, id, await input()));
           if (operation === 'application' && req.method === 'GET') return json(res, 200, store.application(owner, id));
           if (operation === 'channel' && req.method === 'PUT')
             return json(res, 200, store.setApplicationChannel(owner, id, await input()));
-          if (operation === 'materials' && req.method === 'POST')
-            return json(res, 200, store.reviewMaterial(owner, id, await input(), session.csrf));
           if (operation === 'submission-confirmation' && req.method === 'POST')
             return json(res, 200, store.confirmSubmission(owner, id, await input()));
-          if (operation === 'submission' && req.method === 'POST')
-            return json(res, 200, store.recordSubmission(owner, id, await input()));
         }
         const viewing = path.match(/^\/api\/files\/([a-f0-9-]{36})\/view$/);
         if (viewing && req.method === 'POST') {
@@ -717,23 +494,6 @@ export function workspaceServer({
             if (!store.session(token)) fail(401, '请重新登录');
             store.file(owner, file.id, { includeDeleted: true });
             return json(res, 200, { ...data, id: file.id, name: file.name, format: file.format, sha256: file.sha256 });
-          } finally {
-            parsing = false;
-          }
-        }
-        const pdf = path.match(/^\/api\/files\/([a-f0-9-]{36})\/(preview|history-preview)$/);
-        if (pdf && req.method === 'POST') {
-          const historical = pdf[2] === 'history-preview';
-          const file = historical ? store.historyFile(owner, pdf[1]) : store.file(owner, pdf[1]);
-          if (file.format !== 'pdf') fail(400, '请选择 PDF 材料');
-          if (parsing) fail(409, '正在读取另一个文件，请稍后重试');
-          parsing = true;
-          try {
-            const result = await preview(file);
-            if (!store.session(token)) fail(401, '请重新登录');
-            if (historical) store.historyFile(owner, file.id);
-            else store.markPdfViewed(owner, file.id, result.pages, session.csrf);
-            return json(res, 200, { ...result, id: file.id, name: file.name, sha256: file.sha256 });
           } finally {
             parsing = false;
           }

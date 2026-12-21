@@ -776,40 +776,67 @@ details[open] > summary {
   font-size: 1.25rem;
   margin-top: 32px;
 }
-#preparation-route {
-  color: var(--muted);
-}
+
 #job-link {
   display: inline-block;
   margin-bottom: 12px;
 }
-#confirmation-form,
-.correction-form {
+#confirmation-form {
   padding: 24px;
   border: 1px solid var(--line);
   background: var(--paper);
   border-radius: 4px;
 }
-.correction-form {
-  margin-top: 24px;
-  scroll-margin-top: 24px;
-}
-.correction-form h3 {
-  margin: 0;
-}
+
 .submission-record {
   border-top: 1px solid var(--line);
   margin-top: 20px;
   padding-top: 20px;
 }
-.correction-entry {
-  border-left: 2px solid var(--line);
-  padding-left: 18px;
-  margin: 18px 0;
+/* File name box plus a "选择文件" button that only fills the name in. */
+.file-name-field {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
 }
-.correction-entry p {
-  white-space: pre-wrap;
+.file-name-field > label:first-child {
+  flex: 1;
 }
+.file-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 46px;
+  border: 1px solid var(--control);
+  border-radius: 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.file-pick:hover,
+.file-pick:focus-within {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.file-pick input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+#application-panel > .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+#application-panel > .actions #job-link {
+  margin-bottom: 0;
+}
+
 .match-view {
   padding: 16px 0;
   margin: 16px 0;
@@ -924,23 +951,7 @@ dialog .heading {
   margin: 0;
   z-index: 1;
 }
-#pdf-pages figure {
-  margin: 24px 0;
-}
-#pdf-pages img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--line);
-}
-#pdf-pages figcaption {
-  text-align: center;
-  font-size: 1rem;
-  color: var(--muted);
-}
-#pdf-title {
-  font-size: 1.375rem;
-}
+
 .auth-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 470px);
@@ -1322,24 +1333,6 @@ body.signed-in > footer {
   border-color: var(--danger);
 }
 
-.offline-jd-body {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 24rem;
-  overflow: auto;
-}
-.offline-jd {
-  min-width: 0;
-}
-.offline-exchange [tabindex='-1']:focus {
-  outline: 2px solid currentColor;
-  outline-offset: 3px;
-}
-.offline-exchange pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 /* Compact score display; color always has a numeric or unknown alternative. */
 .match-score {
   display: flex;
@@ -1395,88 +1388,7 @@ body.signed-in > footer {
 .match-view {
   overflow-wrap: anywhere;
 }
-.batch-preparation .batch-help,
-.batch-preparation .batch-local {
-  margin: 8px 0;
-}
-.batch-preparation > p:empty {
-  display: none;
-}
-.batch-item {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.batch-item-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-.batch-item-heading h3 {
-  margin: 0;
-}
-.batch-item-heading > button {
-  flex: none;
-  color: var(--muted);
-}
-.batch-item-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 12px 0;
-}
-.batch-item p {
-  margin: 8px 0;
-}
-.batch-item-more {
-  margin: 8px 0;
-}
-.batch-preparation button {
-  margin: 4px 4px 4px 0;
-}
-.batch-preparation select {
-  max-width: 100%;
-}
-.batch-preparation > button {
-  margin-top: 10px;
-}
-.offline-exchange {
-  border-top: 1px solid var(--line);
-  margin-top: 20px;
-  padding-top: 16px;
-}
-.offline-exchange > h3 {
-  margin-top: 0;
-}
-.offline-exchange input[type='file'] {
-  margin: 8px 0;
-}
-.batch-preparation .primary:hover {
-  background: var(--accent);
-}
-@media (max-width: 600px) {
-  .batch-item-heading h3 {
-    font-size: 1.0625rem;
-  }
-  .batch-item-heading {
-    gap: 8px;
-  }
-  .batch-item-heading > button {
-    min-width: 60px;
-    padding: 8px;
-  }
-  .batch-item-actions {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-  .batch-preparation button {
-    max-width: 100%;
-  }
-  .batch-item-more button,
-  .batch-local button {
-    width: 100%;
-  }
-}
+
 @media (forced-colors: active) {
   .score-ring {
     border: 3px solid CanvasText;
@@ -1485,21 +1397,4 @@ body.signed-in > footer {
   .score-ring:before {
     background: Canvas;
   }
-}
-
-.batch-inspection pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 22rem;
-  overflow: auto;
-}
-.batch-inspection {
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.batch-preparation [role='alert'] {
-  color: var(--danger);
-  font-weight: 600;
 }

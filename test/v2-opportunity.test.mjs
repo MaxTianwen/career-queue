@@ -14,10 +14,10 @@ test('unknown facts are not invented or silently included and graduation terms d
  assert.equal(matchesOpportunity(missing,{season:'fall',months:'4',unknown:true}),true);
  assert.equal(matchesOpportunity(job,{season:'winter',unknown:true}),false);
 });
-test('platform capabilities require a verified supported host and job path, other ATS keep manual preparation',()=>{
- assert.equal(platform(job.url).questions,true);
+test('platform names come from the verified host',()=>{
+ assert.equal(platform(job.url).name,'Greenhouse');
  assert.equal(platform('https://job-boards.greenhouse.io/example').name,'Greenhouse');
- for(const url of ['https://job-boards.greenhouse.io.evil.com/x/jobs/123','http://job-boards.greenhouse.io/x/jobs/123','https://job-boards.greenhouse.io/x','https://jobs.ashbyhq.com/x/123',''])assert.equal(platform(url).questions,false);
+ assert.equal(platform('https://job-boards.greenhouse.io.evil.com/x/jobs/123').name,'公司官网');
  assert.equal(platform('https://jobs.ashbyhq.com/x/123').name,'Ashby');
  assert.equal(matchesOpportunity(job,{platform:'Ashby'}),false);
 });

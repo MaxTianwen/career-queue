@@ -17,9 +17,11 @@ async function fixture(t) {
   store.activateResume(owner, { ...parsed, confirmed: true });
   const job = store.saveJob(owner, { company: 'Synthetic Company', title: 'Intern', jd: 'Python SQL required', notes: 'Keep my note' });
   store.setApplicationChannel(owner, job.id, { channel: 'both' });
-  store.markPdfViewed(owner, file.id, 1, a.csrf);
-  const app = store.reviewMaterial(owner, job.id, { contextHash: store.materialContext(owner, job.id).hash, resumeFileId: file.id, confirmed: true }, a.csrf);
-  store.recordSubmission(owner, job.id, { channel: 'employer', materialId: app.versions[0].id, date: '2026-01-01', confirmed: true, attachmentsComplete: true, receipt: 'Fixture receipt' });
+  // A 3.x material version and the submission that used it; 4.x only reads them.
+  const materialId = randomUUID();
+  store.db.prepare('INSERT INTO materials VALUES (?,?,?,?,?,?)').run(materialId, owner, job.id, 'fixture', JSON.stringify({ resume: { id: file.id, name: file.name } }), 1);
+  store.db.prepare('INSERT INTO submissions(id,user_id,job_id,channel,material_id,submitted_date,receipt,created) VALUES (?,?,?,?,?,?,?,?)').run(randomUUID(), owner, job.id, 'employer', materialId, '2026-01-01', 'Fixture receipt', 1);
+  store.confirmSubmission(owner, job.id, { source: 'manual-confirmation', confirmed: true, channel: 'linkedin', date: '2026-01-02', resumeName: 'tailored.pdf', requestId: randomUUID() });
   store.preferences(owner, { direction: 'data', locations: 'Toronto', jobTypes: 'intern' });
   store.setRegistration(owner, false);
   store.saveJob(b.user.id, { company: 'Other Company', title: 'Other Job' });
@@ -29,7 +31,7 @@ test('v2 live WAL backup restores independent data, bytes and history without re
   const f = await fixture(t), backupPath = resolve(f.folder, 'backup'), restoredPath = resolve(f.folder, 'restored');
   const before = f.store.application(f.owner, f.job.id);
   const manifest = await backupWorkspace(f.source, backupPath);
-  assert.equal(manifest.counts.users, 2); assert.equal(manifest.counts.submissions, 1);
+  assert.equal(manifest.counts.users, 2); assert.equal(manifest.counts.submissions, 1); assert.equal(before.submissions.length, 2);
   assert.ok(f.store.session(f.a.token)); // The live database is never scrubbed.
   f.store.saveJob(f.owner, { ...f.job, notes: 'Changed after backup' }, f.job.id);
   await restoreWorkspace(backupPath, restoredPath);
