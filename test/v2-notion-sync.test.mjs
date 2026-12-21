@@ -262,3 +262,40 @@ test('the sync route is admin-only, explains missing settings and saves sync sta
   assert.deepEqual([status.configured, status.count], [true, 1]);
   assert.ok(status.lastSynced);
 });
+
+test("auto sync pushes administrators' records on a timer only when NOTION_AUTO_SYNC is on", async t => {
+  const database = join(mkdtempSync(join(tmpdir(), 'cq-notion-auto-')), 'db.sqlite'),
+    s = new WorkspaceStore(database);
+  const owner = (await s.createAdmin({ username: 'autoqa', password: 'Synthetic auto password!' })).id;
+  const job = s.saveJob(owner, { company: 'Synthetic Labs', title: 'Data Intern', notes: '', jd: 'Analyse data.' });
+  s.confirmSubmission(owner, job.id, {
+    source: 'manual-confirmation',
+    confirmed: true,
+    channel: 'employer',
+    date: '2026-10-18',
+    receipt: '',
+    requestId: randomUUID()
+  });
+  s.close();
+  const fake = fakeNotion();
+  let config = { token: 'secret_synthetic', databaseId: DATABASE, autoSync: false };
+  const server = await startWorkspace({
+    port: 0,
+    database,
+    online: async () => false,
+    notionConfig: async () => config,
+    notionFetch: fake.fetchImpl,
+    notionInterval: 20
+  });
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise(r => server.close(r));
+  });
+  await new Promise(r => setTimeout(r, 120));
+  assert.equal(fake.pages.size, 0, 'off by default');
+  config = { ...config, autoSync: true };
+  for (let i = 0; i < 50 && !fake.pages.size; i++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(fake.pages.size, 1);
+  const [page] = fake.pages.values();
+  assert.equal(page.properties.Position.title[0].text.content, 'Data Intern');
+});

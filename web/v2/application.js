@@ -1328,7 +1328,7 @@ export function applicationWorkspace({
   let notionState = null;
   const notionSummary = state =>
     state.lastSynced
-      ? `Notion 中已有 ${state.count} 条 · 上次同步 ${new Date(state.lastSynced).toLocaleString()}`
+      ? `Notion 中已有 ${state.count} 条 · 上次同步 ${new Date(state.lastSynced).toLocaleString()}${state.autoSync ? ' · 每 10 分钟自动同步' : ''}`
       : '尚未同步到 Notion';
   function syncNotion() {
     action('#tracking-export-status', async () => {
