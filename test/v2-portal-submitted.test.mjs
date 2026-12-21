@@ -45,7 +45,7 @@ test('submitted identities match application rows through portal confirmation, w
  change('withdraw');same(a);assert.ok(!s.submittedIdentities(a).jobIds.has(app.jobId));change('restore');same(a);assert.ok(s.submittedIdentities(a).jobIds.has(app.jobId));
 });
 test('applications() equals the per-job derivation for submitted, withdrawn and unsubmitted jobs',t=>{
- const{s,a,b}=setup(t);const legacy=owner=>s.jobs(owner).flatMap(job=>{const app=s.application(owner,job.id);return app.submissions.length?[{jobId:job.id,company:job.company,title:job.title,status:app.status,channel:app.channel,requirement:app.requirement,channelProgress:app.channelProgress,schoolContext:s.schoolContext(owner,job.id),submissions:app.submissions}]:[];});
+ const{s,a,b}=setup(t);const legacy=owner=>s.jobs(owner).flatMap(job=>{const app=s.application(owner,job.id);return app.submissions.length?[{jobId:job.id,company:job.company,title:job.title,status:app.status,channel:app.channel,requirement:app.requirement,channelProgress:app.channelProgress,schoolContext:s.schoolContext(owner,job.id),submissions:app.submissions,resumes:[...new Set(app.submissions.filter(x=>!x.withdrawn).map(x=>app.versions.find(v=>v.id===x.materialId)?.snapshot.resume?.name).filter(Boolean))]}]:[];});
  s.syncSchoolOpportunities(a,paste());s.syncSchoolOpportunities(a,paste('900002','Shortlist'));const item=s.schoolOpportunities(a).find(row=>!s.submittedJobIds(a).has(row.jobId));if(item)s.startSchoolOpportunity(a,item.schoolId,item.fingerprint);s.saveJob(a,{company:'Synthetic Other',title:'Intern',jd:'Python'});
  // The tracking summary is an addition on top of the per-job derivation.
  const core=rows=>rows.map(({tracking,...row})=>{assert.equal(typeof tracking?.stage,'string');return row;});

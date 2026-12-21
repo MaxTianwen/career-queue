@@ -29,6 +29,7 @@ test('v2 correction retains original evidence and material while applying the ef
   f.store.clearResume(f.owner);
   const result = f.store.correctSubmission(f.owner, f.job.id, f.original.id, f.correction), row = result.submissions[0];
   assert.equal(row.channel, 'school'); assert.equal(row.date, '2026-10-03'); assert.equal(row.receipt, 'Corrected receipt');
+  assert.deepEqual(f.store.applications(f.owner)[0].resumes, ['synthetic.pdf']);
   assert.equal(row.materialId, f.original.materialId); assert.equal(row.created, f.original.created); assert.equal(row.revision, 1);
   assert.equal(row.corrections.length, 1); assert.equal(row.corrections[0].actor, 'synthetic_owner');
   assert.deepEqual(row.corrections[0].before, { channel: 'employer', date: f.original.date, receipt: f.original.receipt });
