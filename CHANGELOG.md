@@ -1,5 +1,8 @@
 # 版本记录
 
+## 3.3.4 清理 .env.example（2026-12-20）
+删除 v1 遗留的 NOTION_DATABASE_ID、NOTION_DATA_SOURCE_ID、CAREER_KNOWLEDGE_PATH 及过时注释，只保留 Notion 申请记录同步所需的两项。
+
 ## 3.3.3 Notion 补首次发现日期（2026-12-20）
 只有学校 Portal 状态、没有提交日期的申请，同步到 Notion 时 Applied 用首次在本机记录到已提交的日期，并在 Notes 注明不是实际提交日。本地记录与导出不变。
 
