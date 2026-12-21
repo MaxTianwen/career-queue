@@ -19,16 +19,9 @@ export function platform(url) {
   try {
     u = new URL(url);
   } catch {
-    return { name: '学校 / 手动入口', questions: false };
+    return { name: '学校 / 手动入口' };
   }
   const h = u.hostname.toLowerCase();
-  const questions =
-    u.protocol === 'https:' &&
-    !u.port &&
-    !u.username &&
-    !u.password &&
-    ['boards.greenhouse.io', 'job-boards.greenhouse.io'].includes(h) &&
-    /^\/[\w-]+\/jobs\/\d+\/?$/.test(u.pathname);
   return {
     name: ['boards.greenhouse.io', 'job-boards.greenhouse.io'].includes(h)
       ? 'Greenhouse'
@@ -38,8 +31,7 @@ export function platform(url) {
           ? 'Lever'
           : h.endsWith('.myworkdayjobs.com')
             ? 'Workday'
-            : '公司官网',
-    questions
+            : '公司官网'
   };
 }
 // Preserve season/year pairs from the strongest term source; never borrow a year across alternatives.
@@ -88,7 +80,7 @@ function computeOpportunityFacts(job) {
       job.hasSchool && !job.hasPublic
         ? job.externalUrl
           ? platform(job.externalUrl)
-          : { name: '学校 Portal', questions: false }
+          : { name: '学校 Portal' }
         : platform(job.url)
   };
 }
@@ -270,14 +262,6 @@ export function placementGroups(placements) {
   }
   return [...groups.values()];
 }
-export function preparationRoute(job) {
-  if (!job) return '';
-  if (!job.url) return '尚无官网链接；请按学校或原始申请说明确认入口。';
-  return platform(job.url).questions
-    ? '可以读取这份申请表的问题，也可以直接准备简历后到官网申请。'
-    : '先准备和检查简历，再打开岗位官网申请。需要的问答可记在下方，不需要浏览器配对。';
-}
-
 export function factsLabel(job) {
   const f = opportunityFacts(job);
   if (f.durationInfo.placements.length) {
@@ -295,7 +279,7 @@ export function factsLabel(job) {
     });
     return labels.join(' · ') + ' · ' + f.platform.name;
   }
-  return `${termLabels(f)} · ${f.durations.map(d => (d.min === d.max ? d.min : d.min + '–' + d.max)).join(' / ') || f.durationInfo.ranges.map(v => v.min + '–' + v.max + (v.unit === 'weeks' ? ' 周' : ' 个月')).join(' / ') || f.durationInfo.other.map(v => v.value + (v.unit === 'weeks' ? ' 周' : ' 个月')).join(' / ') || f.durationInfo.intervals.map(v => v.start + ' 至 ' + v.end).join(' / ') || '时长未知'}${f.durations.length ? ' 个月' : ''} · ${f.platform.name} · ${!job.url ? '申请入口待核实' : f.platform.questions ? '可读取申请问题' : '准备材料后去官网申请'}`;
+  return `${termLabels(f)} · ${f.durations.map(d => (d.min === d.max ? d.min : d.min + '–' + d.max)).join(' / ') || f.durationInfo.ranges.map(v => v.min + '–' + v.max + (v.unit === 'weeks' ? ' 周' : ' 个月')).join(' / ') || f.durationInfo.other.map(v => v.value + (v.unit === 'weeks' ? ' 周' : ' 个月')).join(' / ') || f.durationInfo.intervals.map(v => v.start + ' 至 ' + v.end).join(' / ') || '时长未知'}${f.durations.length ? ' 个月' : ''} · ${f.platform.name} · ${job.url ? '官网投递' : '申请入口待核实'}`;
 }
 export function mountFilters(container, onChange, { schoolOnly = false, country = 'CA', publication = true } = {}) {
   container.className = 'opportunity-filters';

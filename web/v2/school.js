@@ -577,7 +577,7 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
       const localStatus = node('p', '');
       localStatus.setAttribute('role', 'status');
       card.append(localStatus);
-      const start = node('button', item.jobId ? '继续准备申请' : '准备申请');
+      const start = node('button', item.jobId ? '查看岗位' : '加入岗位');
       start.type = 'button';
       start.addEventListener('click', () =>
         action(localStatus, async () => {

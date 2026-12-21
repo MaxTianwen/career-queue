@@ -68,6 +68,7 @@ const row = (jobId, extra = {}) => ({
   company: 'Synthetic Labs',
   title: 'Software Intern',
   resumes: ['resume_cs.pdf'],
+  covers: ['cover_cs.pdf'],
   submissions: [
     { channel: 'employer', date: '2026-10-12' },
     { channel: 'linkedin', date: '2026-10-13' },
@@ -106,6 +107,7 @@ test('application properties carry the record and skip withdrawn channels', () =
   );
   assert.equal(p['Career Queue key'].rich_text[0].text.content, 'cq:a');
   assert.equal(p.Resume.rich_text[0].text.content, 'resume_cs.pdf');
+  assert.equal(p['Cover letter'].rich_text[0].text.content, 'cover_cs.pdf');
   const empty = applicationProperties(row('b', { appliedDate: '', due: '', notes: '' }));
   assert.equal(empty.Applied.date, null);
   assert.deepEqual(empty.Notes.rich_text, []);

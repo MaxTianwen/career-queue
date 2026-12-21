@@ -22,73 +22,12 @@ test('v2 discovery status needs a session and reports refresh runs only', async 
   for (const path of ['/api/discovery/tick', '/api/discovery/settings']) assert.equal((await f.call(path, {method:'POST',auth:a,value:{}})).status, 404);
 });
 
-test('v2 no-link school checks preserve independent school deadline and never fetch a missing URL', async t => {
-  let calls = 0;
-  const f = await fixture(t, { ...wordOptions, availability: async () => { calls++; return { status: 'open' }; } }), a = await f.account('alice'), p = await wordApplication(f, a);
-  const base = `/api/jobs/${p.job.id}`;
-  await f.call(base, { method: 'PUT', auth: a, value: { ...p.job, url: '' } });
-  const before = calls;
-  let result = await f.call(`${base}/availability`, { method: 'POST', auth: a, value: {} });
-  assert.equal(result.data.status, 'unknown'); assert.equal(calls, before);
-  const text = '|Term|ID|Job Title|Organization|Location|App Deadline|\n|---|---|---|---|---|---|\n|2028 - Summer|900222|Developer|Synthetic Company|Toronto, ON|Jan 1, 2020 11:59 PM|';
-  const preview = (await f.call('/api/school/preview', { auth: a, method: 'POST', value: { text } })).data;
-  const linked = await f.call('/api/school/import', { auth: a, method: 'POST', value: { text, fingerprint: preview.fingerprint, selections: [{ index: 0, target: `saved:${p.job.id}` }], confirmed: true, requestId: randomUUID() } });
-  assert.equal(linked.status, 200, linked.text);
-  result = await f.call(`${base}/availability`, { method: 'POST', auth: a, value: {} });
-  assert.equal(result.data.status, 'closed'); assert.equal(calls, before);
-  await f.call(base, { method: 'PUT', auth: a, value: p.job });
-  result = await f.call(`${base}/availability`, { method: 'POST', auth: a, value: {} });
-  assert.equal(result.data.status, 'open');
-});
-
-test('v2 availability binds session, inputs and time; unknown requires confirmation and closed cannot be forged', async t => {
-  let time = Date.now(), status = 'unknown';
-  const f = await fixture(t, { ...wordOptions, now: () => time, availability: async () => ({ status, evidence: 'Synthetic official result' }) });
-  const a = await f.account('alice'), b = await f.account('bob'), p = await wordApplication(f, a);
-  const base = `/api/jobs/${p.job.id}`, send = value => f.call(`${base}/generation`, { method: 'POST', auth: a, value });
-  assert.equal((await f.call(`${base}/availability`, { method: 'POST', auth: b, value: {} })).status, 404);
-  assert.equal((await send({ ...p.input, availability: undefined })).status, 409);
-  assert.equal((await send({ ...p.input, openConfirmed: false })).status, 409);
-  time += 15 * 60000 + 1;
-  assert.equal((await send(p.input)).status, 409);
-  p.input.availability = (await f.call(`${base}/availability`, { method: 'POST', auth: a, value: {} })).data;
-  assert.equal((await send(p.input)).status, 200);
-  status = 'closed';
-  p.input.availability = (await f.call(`${base}/availability`, { method: 'POST', auth: a, value: {} })).data;
-  assert.equal((await send({ ...p.input, availability: { ...p.input.availability, status: 'open' } })).status, 409);
-  assert.equal((await f.call(`${base}/generation-draft`, { method: 'POST', auth: a, value: {} })).status, 409);
-  status = 'open';
-  p.input.availability = (await f.call(`${base}/availability`, { method: 'POST', auth: a, value: {} })).data;
-  await f.restart();
-  assert.equal((await send(p.input)).status, 409);
-});
-
-test('v2 availability failure is unknown, late source changes reject the check without rewriting JD', async t => {
-  let release, started, delayed = false;
-  const f = await fixture(t, { ...wordOptions, availability: async () => {
-    if (!delayed) throw Error('Network failure');
-    started(); await new Promise(resolve => { release = resolve; });
-    return { status: 'open', evidence: 'Synthetic', job: { jd: 'Must not overwrite saved JD' } };
-  } });
-  const a = await f.account('alice'), p = await wordApplication(f, a), base = `/api/jobs/${p.job.id}`;
-  assert.equal(p.input.availability.status, 'unknown');
-  delayed = true; const waiting = new Promise(resolve => { started = resolve; });
-  const pending = f.call(`${base}/availability`, { method: 'POST', auth: a, value: {} }); await waiting;
-  assert.equal((await f.call(`${base}/availability`, { method: 'POST', auth: a, value: {} })).status, 409);
-  await f.call(base, { method: 'PUT', auth: a, value: { ...p.job, jd: 'Updated saved JD' } });
-  release(); assert.equal((await pending).status, 409);
-  assert.equal((await f.call(`${base}/application`, { auth: a })).data.context.job.jd, 'Updated saved JD');
-});
-
 test('v2 password changes require own credentials and CSRF, revoke old sessions and preserve private data', async t => {
   const f = await fixture(t, materialOptions), a = await f.account('alice'), b = await f.account('bob');
   const prepared = await prepareApplication(f, a);
   await f.call(`/api/jobs/${prepared.saved.id}/channel`, { method: 'PUT', auth: a, value: { channel: 'both' } });
-  await f.call(`/api/files/${prepared.file.id}/preview`, { method: 'POST', auth: a, value: {} });
-  const reviewed = await f.call(`/api/jobs/${prepared.saved.id}/materials`, { method: 'POST', auth: a, value: prepared.value });
-  assert.equal(reviewed.status, 200);
-  const submitted = await f.call(`/api/jobs/${prepared.saved.id}/submission`, { method: 'POST', auth: a, value: { channel: 'school', materialId: reviewed.data.versions[0].id, date: '2026-01-01', confirmed: true, attachmentsComplete: true } });
-  assert.equal(submitted.status, 200);
+  const submitted = await f.call(`/api/jobs/${prepared.saved.id}/submission-confirmation`, { method: 'POST', auth: a, value: { source: 'manual-confirmation', channel: 'employer', date: '2026-01-01', resumeName: 'tailored.pdf', confirmed: true, requestId: randomUUID() } });
+  assert.equal(submitted.status, 200, submitted.text);
   const before = (await f.call(`/api/jobs/${prepared.saved.id}/application`, { auth: a })).data;
   const path = '/api/account/password', value = { currentPassword: password, newPassword: changedPassword, confirmPassword: changedPassword, username: 'bob', owner: 'bob' };
   assert.equal((await f.call(path, { method: 'POST', value })).status, 401);
@@ -125,131 +64,15 @@ const publicJob = catalogueJob({ ...job, title: 'Software Developer Intern', loc
 const resumeText = 'Synthetic graduate. Built data analysis projects using Python and SQL. Designed reports for stakeholders.';
 const wordBytes = Buffer.from([80, 75, 3, 4, 1, 2]);
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
-const wordOptions = {
-  extract: async () => ({ text: resumeText, pages: null, parser: 'fixture' }),
-  prepare: async () => ({ fingerprint: 'draft', groups: [] }),
-  generate: async (owner, context, file) => {
-    const pdf = Buffer.from('%PDF-1.7 fixture generated');
-    return { pdf, docx: wordBytes, review: { groups: [] }, validation: { passed: true, pages: 1, templateSha256: file.sha256, pdfSha256: sha(pdf), docxSha256: sha(wordBytes) } };
-  }
-};
-const editOptions = { ...wordOptions,
-  prepareEdit: async () => ({ fingerprint: 'edit-draft', fields: [{ paragraph: 3, original: 'Synthetic original evidence', label: 'Projects' }] }),
-  edit: async (owner, context, file, input) => {
-    const pdf = Buffer.from('%PDF-1.7 synthetic edited'), docx = Buffer.concat([wordBytes, Buffer.from('edited')]);
-    return { pdf, docx, review: { mode: 'manual-edit', groups: [], edits: input.edits }, validation: { passed: true, pages: 1, templateSha256: file.sha256, pdfSha256: sha(pdf), docxSha256: sha(docx) } };
-  }
-};
-test('v2 manual edits preserve old submissions, source chain and current scoring baseline', async t => {
-  const f = await fixture(t, { ...editOptions, preview: async () => ({ pages: 1, images: [] }) }), a = await f.account('alice'), b = await f.account('bob'), p = await wordApplication(f, a);
-  const generated = (await f.call(`/api/jobs/${p.job.id}/generation`, { auth: a, method: 'POST', value: p.input })).data;
-  const prefix = `/api/jobs/${p.job.id}/generation/${generated.id}`;
-  assert.equal((await f.call(`${prefix}/edit-draft`, { auth: b, method: 'POST', value: {} })).status, 404);
-  await f.call(`/api/files/${generated.pdfId}/preview`, { auth: a, method: 'POST', value: {} });
-  const appPath = `/api/jobs/${p.job.id}`;
-  await f.call(`${appPath}/channel`, { auth: a, method: 'PUT', value: { channel: 'employer' } });
-  const materials = (await f.call(`${appPath}/materials`, { auth: a, method: 'POST', value: { contextHash: p.input.contextHash, resumeFileId: generated.pdfId, confirmed: true } })).data;
-  await f.call(`${appPath}/submission`, { auth: a, method: 'POST', value: { channel: 'employer', materialId: materials.versions[0].id, date: '2026-01-01', receipt: '', confirmed: true, attachmentsComplete: true } });
-  const before = (await f.call(`${appPath}/application`, { auth: a })).data;
-  const draft = (await f.call(`${prefix}/edit-draft`, { auth: a, method: 'POST', value: {} })).data;
-  const value = { ...draft, confirmed: true, openConfirmed: true, edits: [{ paragraph: 3, text: 'Synthetic edited evidence' }] };
-  assert.equal((await f.call(`${prefix}/edit`, { auth: a, method: 'POST', value: { ...value, confirmed: false } })).status, 409);
-  const saved = await f.call(`${prefix}/edit`, { auth: a, method: 'POST', value }); assert.equal(saved.status, 200, saved.text);
-  assert.equal(saved.data.snapshot.parentId, generated.id);
-  assert.notEqual(saved.data.pdfId, generated.pdfId);
-  assert.equal((await f.call(`${prefix}/edit`, { auth: a, method: 'POST', value })).data.id, saved.data.id);
-  assert.equal((await f.call('/api/files', { auth: a })).data.length, 5);
-  assert.equal((await f.call('/api/resume', { auth: a })).data.fileId, p.file.id);
-  assert.deepEqual((await f.call(`${appPath}/application`, { auth: a })).data, before);
-  const child = `/api/jobs/${p.job.id}/generation/${saved.data.id}/edit`;
-  assert.equal((await f.call(child, { auth: a, method: 'POST', value })).status, 200);
-  for (let i=0;i<12;i++) await upload(f,a,`quota-${i}.pdf`);
-  assert.equal((await f.call(`${prefix}/edit`, { auth: a, method: 'POST', value: { ...value, edits: [{ paragraph: 3, text: 'Another edit' }] } })).status, 409);
-  assert.equal((await f.call('/api/files', { auth: a })).data.length, 19);
-  await f.call(appPath, { auth: a, method: 'PUT', value: { ...p.job, jd: 'Changed JD' } });
-  assert.equal((await f.call(`${prefix}/edit-draft`, { auth: a, method: 'POST', value: {} })).status, 409);
-});
-test('v2 edit rejects publication after JD change and logout during export', async t => {
-  let release, started;
-  const begin = () => new Promise(resolve => { started = resolve; });
-  const f = await fixture(t, { ...editOptions, edit: async (...args) => { started(); await new Promise(resolve => { release = resolve; }); return editOptions.edit(...args); } });
-  const a = await f.account('alice'), p = await wordApplication(f, a);
-  const generated = (await f.call(`/api/jobs/${p.job.id}/generation`, { auth: a, method: 'POST', value: p.input })).data;
-  const path = `/api/jobs/${p.job.id}/generation/${generated.id}/edit`, value = { ...p.input, edits: [{ paragraph: 3, text: 'Changed text' }] };
-  let waiting = begin(), pending = f.call(path, { auth: a, method: 'POST', value }); await waiting;
-  assert.equal((await f.call(path, { auth: a, method: 'POST', value })).status, 409);
-  await f.call(`/api/jobs/${p.job.id}`, { auth: a, method: 'PUT', value: { ...p.job, jd: 'Changed JD' } }); release(); assert.equal((await pending).status, 409);
-  await f.call(`/api/jobs/${p.job.id}`, { auth: a, method: 'PUT', value: p.job });
-  waiting = begin(); pending = f.call(path, { auth: a, method: 'POST', value }); await waiting;
-  await f.call('/api/logout', { auth: a, method: 'POST', value: {} }); release(); assert.equal((await pending).status, 401);
-  const db = new WorkspaceStore(f.database); assert.equal(db.files(a.id).length, 3); db.close();
-});
+const wordOptions = { extract: async () => ({ text: resumeText, pages: null, parser: 'fixture' }) };
 async function wordApplication(f, auth) {
   const file = (await f.call('/api/files', { method: 'POST', auth, bytes: wordBytes, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': 'baseline.docx' } })).data;
   const parsed = (await f.call(`/api/files/${file.id}/parse`, { method: 'POST', auth, value: {} })).data;
   await f.call('/api/resume/activate', { method: 'POST', auth, value: { ...parsed, confirmed: true } });
   const saved = (await f.call('/api/jobs', { method: 'POST', auth, value: { ...job, jd: 'Python SQL required.' } })).data;
-  const draft = (await f.call(`/api/jobs/${saved.id}/generation-draft`, { method: 'POST', auth, value: {} })).data;
-  return { job: saved, file, input: { fingerprint: draft.fingerprint, contextHash: draft.contextHash, availability: draft.availability, decisions: [], confirmed: true, openConfirmed: true } };
+  return { job: saved, file };
 }
 
-test('v2 generated files are private, atomic, versioned and never auto-reviewed or activated', async t => {
-  const f = await fixture(t, wordOptions), a = await f.account('alice'), b = await f.account('bob'), prepared = await wordApplication(f, a);
-  const path = `/api/jobs/${prepared.job.id}/generation`;
-  assert.equal((await f.call(path, { method: 'POST', auth: b, value: prepared.input })).status, 404);
-  assert.equal((await f.call(path, { method: 'POST', auth: a, value: { ...prepared.input, openConfirmed: false } })).status, 409);
-  const saved = await f.call(path, { method: 'POST', auth: a, value: prepared.input });
-  assert.equal(saved.status, 200, saved.text);
-  assert.equal((await f.call(`/api/files/${saved.data.pdfId}`, { auth: b })).status, 404);
-  assert.equal((await f.call(path, { method: 'POST', auth: a, value: prepared.input })).data.id, saved.data.id);
-  assert.equal((await f.call('/api/files', { auth: a })).data.length, 3);
-  assert.equal((await f.call('/api/resume', { auth: a })).data.fileId, prepared.file.id);
-  const app = (await f.call(`/api/jobs/${prepared.job.id}/application`, { auth: a })).data;
-  assert.equal(app.versions.length, 0); assert.equal(app.submissions.length, 0);
-  await f.restart(); assert.equal((await f.call(path, { auth: a })).data[0].id, saved.data.id);
-});
-
-test('v2 refuses publishing after logout or baseline/JD changes during Word work; lock releases for retry', async t => {
-  let release, started;
-  const begin = () => new Promise(resolve => { started = resolve; });
-  const f = await fixture(t, { ...wordOptions, generate: async (...args) => { started(); await new Promise(resolve => { release = resolve; }); return wordOptions.generate(...args); } });
-  const a = await f.account('alice'), prepared = await wordApplication(f, a), path = `/api/jobs/${prepared.job.id}/generation`;
-  let waiting = begin(), pending = f.call(path, { method: 'POST', auth: a, value: prepared.input }); await waiting;
-  assert.equal((await f.call(path, { method: 'POST', auth: a, value: prepared.input })).status, 409);
-  await f.call(`/api/jobs/${prepared.job.id}`, { method: 'PUT', auth: a, value: { ...prepared.job, jd: 'Updated JD' } }); release();
-  assert.equal((await pending).status, 409); assert.equal((await f.call('/api/files', { auth: a })).data.length, 1);
-  const context = (await f.call(`/api/jobs/${prepared.job.id}/application`, { auth: a })).data.context;
-  prepared.input.availability = (await f.call(`/api/jobs/${prepared.job.id}/availability`, { method: 'POST', auth: a, value: {} })).data;
-  waiting = begin(); pending = f.call(path, { method: 'POST', auth: a, value: { ...prepared.input, contextHash: context.hash } }); await waiting;
-  await f.call('/api/logout', { method: 'POST', auth: a, value: {} }); release(); assert.equal((await pending).status, 401);
-  const db = new WorkspaceStore(f.database); assert.equal(db.files(a.id).length, 1); assert.equal(db.generatedResumes(a.id, prepared.job.id).length, 0); db.close();
-});
-
-test('v2 generation quota rolls back both files and corrupted validation publishes nothing', async t => {
-  const f = await fixture(t, wordOptions), a = await f.account('alice'), prepared = await wordApplication(f, a);
-  for (let i = 0; i < 18; i++) await upload(f, a, `f${i}.pdf`);
-  const result = await f.call(`/api/jobs/${prepared.job.id}/generation`, { method: 'POST', auth: a, value: prepared.input });
-  assert.equal(result.status, 409); assert.equal((await f.call('/api/files', { auth: a })).data.length, 19);
-  assert.deepEqual((await f.call(`/api/jobs/${prepared.job.id}/generation`, { auth: a })).data, []);
-  const g = await fixture(t, { ...wordOptions, generate: async (...args) => { const r = await wordOptions.generate(...args); r.validation.pages = 2; return r; } }), b = await g.account('bob'), second = await wordApplication(g, b);
-  assert.equal((await g.call(`/api/jobs/${second.job.id}/generation`, { method: 'POST', auth: b, value: second.input })).status, 422);
-  assert.equal((await g.call('/api/files', { auth: b })).data.length, 1);
-});
-
-test('v2 generated PDF provenance blocks stale or other-job review while preserving history', async t => {
-  const f = await fixture(t, { ...wordOptions, preview: async () => ({ pages: 1, images: [] }) }), a = await f.account('alice'), p = await wordApplication(f, a);
-  const generated = (await f.call(`/api/jobs/${p.job.id}/generation`, { method: 'POST', auth: a, value: p.input })).data;
-  await f.call(`/api/files/${generated.pdfId}/preview`, { method: 'POST', auth: a, value: {} });
-  const review = { contextHash: p.input.contextHash, resumeFileId: generated.pdfId, confirmed: true };
-  assert.equal((await f.call(`/api/jobs/${p.job.id}/materials`, { method: 'POST', auth: a, value: review })).data.versions[0].snapshot.generation.id, generated.id);
-  const other = (await f.call('/api/jobs', { method: 'POST', auth: a, value: { ...job, jd: 'Another JD' } })).data;
-  let context = (await f.call(`/api/jobs/${other.id}/application`, { auth: a })).data.context;
-  assert.equal((await f.call(`/api/jobs/${other.id}/materials`, { method: 'POST', auth: a, value: { ...review, contextHash: context.hash } })).status, 409);
-  await f.call(`/api/jobs/${p.job.id}`, { method: 'PUT', auth: a, value: { ...p.job, jd: 'Changed JD' } });
-  const app = (await f.call(`/api/jobs/${p.job.id}/application`, { auth: a })).data;
-  assert.equal(app.versions[0].stale, true);
-  assert.equal((await f.call(`/api/jobs/${p.job.id}/materials`, { method: 'POST', auth: a, value: { ...review, contextHash: app.context.hash } })).status, 409);
-});
 async function upload(f, auth, name = 'resume.pdf') { return (await f.call('/api/files', { method: 'POST', auth, bytes: Buffer.from('%PDF-1.7 synthetic file'), headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': name } })).data; }
 async function fixture(t, options = {}) {
   const database = resolve('output/test-runs', `v2-${randomUUID()}`, 'workspace.sqlite');
@@ -280,7 +103,7 @@ async function fixture(t, options = {}) {
 }
 
 test('v2 personal export and capacity exclude other accounts and authentication data even for admin', async t => {
-  const f = await fixture(t, { ...wordOptions, archive: async data => Buffer.from(JSON.stringify(data)), workUsage: async () => 3 });
+  const f = await fixture(t, { ...wordOptions, archive: async data => Buffer.from(JSON.stringify(data)) });
   const a = await f.account('alice'), b = await f.account('bob'), p = await wordApplication(f, a);
   await f.call('/api/jobs', { method: 'POST', auth: b, value: { company: 'Secret other company', title: 'Never export' } });
   await upload(f, b, 'other-secret.pdf');
@@ -294,7 +117,7 @@ test('v2 personal export and capacity exclude other accounts and authentication 
   assert.deepEqual(Buffer.from(data.files[0].base64, 'base64'), wordBytes);
   assert.doesNotMatch(res.text, /Secret other company|other-secret|password_hash|token_hash|csrf|auth_attempts/);
   const usage = (await f.call('/api/data/usage', { auth: a })).data;
-  assert.equal(usage.files.count, 1); assert.equal(usage.files.bytes, wordBytes.length); assert.equal(usage.jobs.count, 1); assert.equal(usage.wordWork.count, 3);
+  assert.equal(usage.files.count, 1); assert.equal(usage.files.bytes, wordBytes.length); assert.equal(usage.jobs.count, 1); assert.equal(usage.wordWork, undefined);
 });
 test('v2 personal export in progress does not leak after logout and can be retried after failure', async t => {
   let release, started; const begun = new Promise(resolve => { started = resolve; });
@@ -618,7 +441,7 @@ async function prepareApplication(f, auth, name = 'application.pdf') {
   await f.call('/api/resume/activate', { method: 'POST', auth, value: { ...parsed, confirmed: true } });
   const saved = (await f.call('/api/jobs', { method: 'POST', auth, value: publicJob })).data;
   const application = (await f.call(`/api/jobs/${saved.id}/application`, { auth })).data;
-  return { file, saved, application, value: { contextHash: application.context.hash, resumeFileId: file.id, confirmed: true } };
+  return { file, saved, application };
 }
 const materialOptions = { extract: async () => ({ text: resumeText, parser: 'fixture', pages: 1 }), preview: async file => ({ pages: file.name === 'two.pdf' ? 2 : 1, images: file.name === 'two.pdf' ? ['fixture', 'fixture'] : ['fixture'] }) };
 
@@ -657,14 +480,11 @@ async function correctionApplication(f, auth) {
   const p = await prepareApplication(f, auth);
   const prefix = `/api/jobs/${p.saved.id}`;
   await f.call(`${prefix}/channel`, { method: 'PUT', auth, value: { channel: 'both' } });
-  await f.call(`/api/files/${p.file.id}/preview`, { method: 'POST', auth, value: {} });
-  const reviewed = (await f.call(`${prefix}/materials`, { method: 'POST', auth, value: p.value })).data;
-  const input = { channel: 'employer', materialId: reviewed.versions[0].id, date: '2026-01-01', receipt: 'original receipt', confirmed: true, attachmentsComplete: true, requestId: randomUUID() };
-  const submitted = await f.call(`${prefix}/submission`, { method: 'POST', auth, value: input });
+  const input = { source: 'manual-confirmation', channel: 'employer', date: '2026-01-01', receipt: 'original receipt', resumeName: 'tailored.pdf', confirmed: true, requestId: randomUUID() };
+  const submitted = await f.call(`${prefix}/submission-confirmation`, { method: 'POST', auth, value: input });
   assert.equal(submitted.status, 200, submitted.text);
   const record = submitted.data.submissions[0];
-  return { ...p, prefix, input, record, app: submitted.data, path: `${prefix}/submissions/${record.id}/corrections`,
-    correction: { channel: 'school', date: '2026-01-02', receipt: 'corrected receipt', reason: 'Recorded the wrong channel and day', revision: 0, requestId: randomUUID() } };
+  return { ...p, prefix, input, record, app: submitted.data };
 }
 
 test('school maintenance HTTP authenticates, previews, audits and retries independently of employer submissions', async t => {
@@ -701,7 +521,7 @@ test('school maintenance HTTP detects newly submitted school channel and preserv
   const link = (await f.call('/api/school', { auth: a })).data[0], path = '/api/school/900444';
   const input = { action: 'unlink', revision: link.revision };
   const plan = (await f.call(`${path}/change-preview`, { auth: a, method: 'POST', value: input })).data;
-  const submitted = await f.call(`${p.prefix}/submission`, { auth: a, method: 'POST', value: { ...p.input, channel: 'school', schoolRevision: link.revision, requestId: randomUUID() } });
+  const submitted = await f.call(`${p.prefix}/submission-confirmation`, { auth: a, method: 'POST', value: { ...p.input, channel: 'school', schoolRevision: link.revision, requestId: randomUUID() } });
   assert.equal(submitted.status, 200);
   assert.equal((await f.call(`${path}/changes`, { auth: a, method: 'POST', value: { ...input, fingerprint: plan.fingerprint, confirmed: true, reason: 'Old preview', requestId: randomUUID() } })).status, 409);
   const edit = { action: 'update', revision: link.revision, row: { ...link.row, deadlineText: '2026-12-01' } };
@@ -709,177 +529,29 @@ test('school maintenance HTTP detects newly submitted school channel and preserv
   assert.equal((await f.call(`${path}/changes`, { auth: a, method: 'POST', value: { ...edit, fingerprint: updatedPlan.data.fingerprint, reason: 'Extended deadline', confirmed: true, requestId: randomUUID() } })).status, 200);
   assert.deepEqual((await f.call(`${p.prefix}/application`, { auth: a })).data, submitted.data);
   const history = (await f.call('/api/school/history', { auth: a })).data;
-  assert.equal(history.sources[0].row.deadlineText, link.row.deadlineText); assert.equal(history.sources[0].basis, 'submission');
+  assert.equal(history.sources[0].row.deadlineText, link.row.deadlineText); assert.equal(history.sources[0].basis, 'manual-confirmation');
   const exported = JSON.parse((await f.call('/api/data/export', { auth: a, method: 'POST', value: {} })).text);
   assert.deepEqual(exported.schoolHistory, history.events); assert.deepEqual(exported.schoolSubmissionSources, history.sources);
 });
 
-test('v2 submission corrections require authenticated ownership, CSRF, valid fields and an allowed channel', async t => {
-  const f = await fixture(t, materialOptions), a = await f.account('alice'), b = await f.account('bob');
-  const p = await correctionApplication(f, a), value = p.correction;
-  assert.equal((await f.call(p.path, { method: 'POST', value })).status, 401);
-  assert.equal((await f.call(p.path, { method: 'POST', auth: { ...a, csrf: 'wrong' }, value })).status, 403);
-  assert.equal((await f.call(p.path, { method: 'POST', auth: b, value })).status, 404);
-  const otherJob = (await f.call('/api/jobs', { method: 'POST', auth: a, value: { ...job, title: 'Another job' } })).data;
-  assert.equal((await f.call(`/api/jobs/${otherJob.id}/submissions/${p.record.id}/corrections`, { method: 'POST', auth: a, value })).status, 404);
-  for (const bad of [{ reason: '' }, { reason: '  ' }, { reason: 'x'.repeat(1001) }, { date: '2026-02-30' }, { date: '2999-01-01' }, { channel: 'both' }, { revision: -1 }, { revision: '0' }, { requestId: 'invalid' }]) {
-    assert.equal((await f.call(p.path, { method: 'POST', auth: a, value: { ...value, ...bad } })).status, 400, JSON.stringify(bad));
-  }
-  await f.call(`${p.prefix}/channel`, { method: 'PUT', auth: a, value: { channel: 'employer' } });
-  assert.equal((await f.call(p.path, { method: 'POST', auth: a, value })).status, 409);
-  assert.deepEqual((await f.call(`${p.prefix}/application`, { auth: a })).data.submissions, p.app.submissions);
-});
-
-test('v2 correction retries and concurrent revisions preserve materials and prevent duplicate submission channels', async t => {
-  const f = await fixture(t, materialOptions), a = await f.account('alice'), p = await correctionApplication(f, a);
-  const corrected = await f.call(p.path, { method: 'POST', auth: a, value: p.correction });
-  assert.equal(corrected.status, 200, corrected.text);
-  const record = corrected.data.submissions[0];
-  assert.equal(record.channel, 'school'); assert.equal(record.revision, 1); assert.equal(record.materialId, p.record.materialId); assert.equal(record.created, p.record.created);
-  assert.deepEqual(corrected.data.versions, p.app.versions);
-  assert.deepEqual(record.corrections[0].before, { channel: 'employer', date: p.input.date, receipt: p.input.receipt });
-  assert.equal(record.corrections[0].actor, 'alice'); assert.equal(record.corrections[0].reason, p.correction.reason);
-  assert.deepEqual((await f.call(p.path, { method: 'POST', auth: a, value: p.correction })).data.submissions, corrected.data.submissions);
-  assert.equal((await f.call(p.path, { method: 'POST', auth: a, value: { ...p.correction, reason: 'different request with same ID' } })).status, 409);
-  // A delayed response/retry of the original submission must not recreate its old channel.
-  assert.equal((await f.call(`${p.prefix}/submission`, { method: 'POST', auth: a, value: p.input })).data.submissions.length, 1);
-  const concurrent = await Promise.all(['First correction', 'Second correction'].map(reason => f.call(p.path, { method: 'POST', auth: a, value: { ...p.correction, revision: 1, requestId: randomUUID(), date: '2026-01-03', reason } })));
-  assert.deepEqual(concurrent.map(result => result.status).sort(), [200, 409]);
-  // An explicit new submission may fill the channel released by the correction.
-  const completed = await f.call(`${p.prefix}/submission`, { method: 'POST', auth: a, value: { ...p.input, requestId: randomUUID(), receipt: 'New actual employer receipt' } });
-  assert.equal(completed.status, 200, completed.text); assert.equal(completed.data.complete, true);
-  assert.equal((await f.call(p.path, { method: 'POST', auth: a, value: { ...p.correction, revision: 2, requestId: randomUUID(), channel: 'employer' } })).status, 409);
-  await f.restart();
-  assert.deepEqual((await f.call(`${p.prefix}/application`, { auth: a })).data, completed.data);
-});
-
-test('v2 corrections update displayed completion without changing notes, source, files or frozen materials', async t => {
-  const f = await fixture(t, { ...materialOptions, archive: async data => Buffer.from(JSON.stringify(data)) }), a = await f.account('alice'), b = await f.account('bob');
-  const p = await correctionApplication(f, a);
-  await f.call(`${p.prefix}/channel`, { method: 'PUT', auth: a, value: { channel: 'school-only' } });
-  await f.call(p.prefix, { method: 'PUT', auth: a, value: { ...p.saved, notes: 'Keep my private note', jd: 'Changed JD after actual submission' } });
-  const before = (await f.call(`${p.prefix}/application`, { auth: a })).data;
-  const corrected = await f.call(p.path, { method: 'POST', auth: a, value: p.correction });
-  assert.equal(corrected.status, 200, corrected.text); assert.equal(corrected.data.complete, true);
-  assert.deepEqual(corrected.data.versions, before.versions); assert.deepEqual(corrected.data.context, before.context);
-  assert.equal((await f.call(p.prefix, { auth: a })).data.notes, 'Keep my private note');
-  assert.equal((await f.call('/api/applications', { auth: a })).data[0].status, '已记录提交');
-  assert.deepEqual((await f.call('/api/applications', { auth: b })).data, []);
-  const exported = JSON.parse((await f.call('/api/data/export', { method: 'POST', auth: a, value: {} })).text);
-  assert.equal(exported.submissionCorrections.length, 1);
-  assert.deepEqual(exported.submissionCorrections[0].before, corrected.data.submissions[0].corrections[0].before);
-  const otherExport = JSON.parse((await f.call('/api/data/export', { method: 'POST', auth: b, value: {} })).text);
-  assert.deepEqual(otherExport.submissionCorrections, []);
-});
-
-test('v2 material review requires own preview, current context, one-page resume and explicit confirmation', async t => {
-  const f = await fixture(t, materialOptions), a = await f.account('alice'), b = await f.account('bob');
-  const { file, saved, value } = await prepareApplication(f, a);
-  const path = `/api/jobs/${saved.id}/materials`;
-  assert.equal((await f.call(path, { method: 'POST', auth: a, value })).status, 409);
-  assert.equal((await f.call(`/api/files/${file.id}/preview`, { method: 'POST', auth: b, value: {} })).status, 404);
-  assert.equal((await f.call(`/api/files/${file.id}/preview`, { method: 'POST', auth: a, value: {} })).status, 200);
-  assert.equal((await f.call(path, { method: 'POST', auth: b, value })).status, 404);
-  assert.equal((await f.call(path, { method: 'POST', auth: a, value: { ...value, confirmed: false } })).status, 409);
-  assert.equal((await f.call(path, { method: 'POST', auth: a, value: { ...value, contextHash: 'old' } })).status, 409);
-  const reviewed = await f.call(path, { method: 'POST', auth: a, value });
-  assert.equal(reviewed.status, 200, reviewed.text); assert.equal(reviewed.data.versions.length, 1); assert.equal(reviewed.data.submissions.length, 0);
-  assert.equal((await f.call(path, { method: 'POST', auth: a, value })).data.versions.length, 1);
-  const two = await upload(f, a, 'two.pdf');
-  await f.call(`/api/files/${two.id}/preview`, { method: 'POST', auth: a, value: {} });
-  assert.equal((await f.call(path, { method: 'POST', auth: a, value: { ...value, resumeFileId: two.id } })).status, 422);
-  const withCover = await f.call(path, { method: 'POST', auth: a, value: { ...value, coverFileId: two.id } });
-  assert.equal(withCover.status, 200); assert.equal(withCover.data.versions.length, 2); assert.equal(withCover.data.versions[0].snapshot.cover.pages, 2);
-  assert.deepEqual((await f.call('/api/applications', { auth: b })).data, []);
-  assert.equal((await f.call(`/api/jobs/${saved.id}/application`, { auth: b })).status, 404);
-});
-
-test('v2 material snapshots remain immutable when notes/JD/resume change; old preview expires', async t => {
-  let time = Date.parse('2026-10-03T16:00:00Z');
-  const f = await fixture(t, { ...materialOptions, now: () => time }), a = await f.account('alice');
-  const { file, saved, value } = await prepareApplication(f, a);
-  await f.call(`/api/files/${file.id}/preview`, { method: 'POST', auth: a, value: {} });
-  const original = (await f.call(`/api/jobs/${saved.id}/materials`, { method: 'POST', auth: a, value })).data.versions[0];
-  await f.call(`/api/jobs/${saved.id}`, { method: 'PUT', auth: a, value: { ...saved, notes: 'new private note' } });
-  assert.equal((await f.call(`/api/jobs/${saved.id}/application`, { auth: a })).data.versions[0].stale, false);
-  await f.call(`/api/jobs/${saved.id}`, { method: 'PUT', auth: a, value: { ...saved, jd: 'Updated requirements\nJava required.' } });
-  const changed = (await f.call(`/api/jobs/${saved.id}/application`, { auth: a })).data;
-  assert.equal(changed.versions[0].stale, true); assert.deepEqual(changed.versions[0].snapshot, original.snapshot);
-  assert.equal((await f.call(`/api/jobs/${saved.id}/materials`, { method: 'POST', auth: a, value })).status, 409);
-  time += 16 * 60000;
-  assert.equal((await f.call(`/api/jobs/${saved.id}/materials`, { method: 'POST', auth: a, value: { ...value, contextHash: changed.context.hash } })).status, 409);
-  await f.call(`/api/files/${file.id}/preview`, { method: 'POST', auth: a, value: {} });
-  assert.equal((await f.call(`/api/jobs/${saved.id}/materials`, { method: 'POST', auth: a, value: { ...value, contextHash: changed.context.hash } })).data.versions.length, 2);
-  await f.restart();
-  const history = (await f.call(`/api/jobs/${saved.id}/application`, { auth: a })).data;
-  assert.deepEqual(history.versions[1].snapshot, original.snapshot);
-  await f.call('/api/resume/clear', { method: 'POST', auth: a, value: {} });
-  assert.equal((await f.call(`/api/jobs/${saved.id}/application`, { auth: a })).data.versions.every(v => v.stale), true);
-});
-
-test('v2 employer and school submissions freeze independent material versions with idempotent retries', async t => {
-  const f = await fixture(t, { ...materialOptions, now: () => Date.parse('2026-10-03T16:00:00Z') }), a = await f.account('alice'), b = await f.account('bob');
-  const { file, saved, value } = await prepareApplication(f, a);
-  await f.call(`/api/files/${file.id}/preview`, { method: 'POST', auth: a, value: {} });
-  const reviewed = (await f.call(`/api/jobs/${saved.id}/materials`, { method: 'POST', auth: a, value })).data;
-  const input = { channel: 'employer', materialId: reviewed.versions[0].id, date: '2026-10-03', receipt: 'QA receipt', attachmentsComplete: true, confirmed: true };
-  const path = `/api/jobs/${saved.id}/submission`;
-  assert.equal((await f.call(path, { method: 'POST', auth: a, value: input })).status, 409);
-  await f.call(`/api/jobs/${saved.id}/channel`, { method: 'PUT', auth: a, value: { channel: 'both' } });
-  for (const bad of [{ confirmed: false }, { attachmentsComplete: false }, { date: '2026-02-30' }, { date: '2026-10-04' }]) assert.equal((await f.call(path, { method: 'POST', auth: a, value: { ...input, ...bad } })).status, 400);
-  assert.equal((await f.call(path, { method: 'POST', auth: b, value: input })).status, 404);
-  const employer = (await f.call(path, { method: 'POST', auth: a, value: input })).data;
-  assert.equal(employer.complete, false); assert.equal(employer.submissions.length, 1);
-  assert.deepEqual((await f.call(path, { method: 'POST', auth: a, value: input })).data.submissions, employer.submissions);
-  assert.equal((await f.call(path, { method: 'POST', auth: a, value: { ...input, date: '2026-10-02' } })).status, 409);
-  await f.call(`/api/jobs/${saved.id}`, { method: 'PUT', auth: a, value: { ...saved, jd: 'Changed school description: Python required.' } });
-  const school = { ...input, channel: 'school', receipt: 'School receipt' };
-  assert.equal((await f.call(path, { method: 'POST', auth: a, value: school })).status, 409);
-  const complete = (await f.call(path, { method: 'POST', auth: a, value: { ...school, staleAcknowledged: true } })).data;
-  assert.equal(complete.complete, true); assert.equal(complete.submissions.length, 2);
-  assert.deepEqual(complete.submissions[0], employer.submissions[0]);
-  const appRows = (await f.call('/api/applications', { auth: a })).data;
-  assert.equal(appRows[0].status, '已记录提交');
-  await f.call(`/api/jobs/${saved.id}/channel`, { method: 'PUT', auth: a, value: { channel: 'school-only' } });
-  assert.deepEqual((await f.call(`/api/jobs/${saved.id}/application`, { auth: a })).data.submissions, complete.submissions);
-});
-
-test('v2 logout during PDF rendering does not authorize preview or material confirmation', async t => {
-  let release, started;
-  const wait = new Promise(resolve => { started = resolve; });
-  const f = await fixture(t, { ...materialOptions, preview: async () => { started(); await new Promise(resolve => { release = resolve; }); return { pages: 1, images: ['fixture'] }; } });
-  const a = await f.account('alice'), { file } = await prepareApplication(f, a);
-  const pending = f.call(`/api/files/${file.id}/preview`, { method: 'POST', auth: a, value: {} });
-  await wait; await f.call('/api/logout', { method: 'POST', auth: a, value: {} }); release();
-  assert.equal((await pending).status, 401);
-  const db = new DatabaseSync(f.database); assert.equal(db.prepare('SELECT count(*) n FROM pdf_reviews').get().n, 0); db.close();
-});
-
 test('v2 school-only records need explicit channel choice and do not create employer dates', async t => {
   const f = await fixture(t, materialOptions), a = await f.account('alice');
-  const { file, saved } = await prepareApplication(f, a);
+  const { saved } = await prepareApplication(f, a);
   await f.call(`/api/jobs/${saved.id}`, { method: 'PUT', auth: a, value: { ...saved, url: '' } });
   let application = (await f.call(`/api/jobs/${saved.id}/application`, { auth: a })).data;
   assert.equal(application.channel, 'unknown');
   await f.call(`/api/jobs/${saved.id}/channel`, { method: 'PUT', auth: a, value: { channel: 'school-only' } });
-  await f.call(`/api/files/${file.id}/preview`, { method: 'POST', auth: a, value: {} });
-  application = (await f.call(`/api/jobs/${saved.id}/materials`, { method: 'POST', auth: a, value: { contextHash: application.context.hash, resumeFileId: file.id, confirmed: true } })).data;
-  const value = { channel: 'school', materialId: application.versions[0].id, date: '2026-10-02', confirmed: true, attachmentsComplete: true };
-  const recorded = (await f.call(`/api/jobs/${saved.id}/submission`, { method: 'POST', auth: a, value })).data;
+  const text = '|Term|ID|Job Title|Organization|Location|App Deadline|\n|---|---|---|---|---|---|\n|2028 - Summer|900555|Developer|Synthetic Company|Toronto|Oct 31, 2026 11:59 PM|';
+  const preview = (await f.call('/api/school/preview', { auth: a, method: 'POST', value: { text } })).data;
+  await f.call('/api/school/import', { auth: a, method: 'POST', value: { text, fingerprint: preview.fingerprint, selections: [{ index: 0, target: `saved:${saved.id}` }], confirmed: true, requestId: randomUUID() } });
+  const link = (await f.call('/api/school', { auth: a })).data[0];
+  const value = { source: 'manual-confirmation', channel: 'school', schoolRevision: link.revision, date: '2026-10-02', confirmed: true, requestId: randomUUID() };
+  const response = await f.call(`/api/jobs/${saved.id}/submission-confirmation`, { method: 'POST', auth: a, value });
+  assert.equal(response.status, 200, response.text);
+  const recorded = response.data;
   assert.equal(recorded.complete, true); assert.equal(recorded.submissions.length, 1); assert.equal(recorded.submissions[0].channel, 'school');
   await f.restart(); assert.deepEqual((await f.call(`/api/jobs/${saved.id}/application`, { auth: a })).data.submissions, recorded.submissions);
 });
-
-test('v2 fresh login requires a fresh PDF preview even for the same account', async t => {
-  const f = await fixture(t, materialOptions), a = await f.account('alice'), { file, saved, value } = await prepareApplication(f, a);
-  await f.call(`/api/files/${file.id}/preview`, { method: 'POST', auth: a, value: {} });
-  const login = await f.call('/api/login', { method: 'POST', value: { username: 'alice', password } });
-  const fresh = { cookie: login.headers['set-cookie'][0].split(';')[0], csrf: login.data.csrf };
-  assert.equal((await f.call(`/api/jobs/${saved.id}/materials`, { method: 'POST', auth: fresh, value })).status, 409);
-  await f.call(`/api/files/${file.id}/preview`, { method: 'POST', auth: fresh, value: {} });
-  assert.equal((await f.call(`/api/jobs/${saved.id}/materials`, { method: 'POST', auth: fresh, value })).status, 200);
-});
-
 
 test('migration audit endpoint is owner scoped and has no HTTP write operation', async t => {
   const f = await fixture(t), a = await f.account('alice'), b = await f.account('bob');
@@ -892,155 +564,6 @@ test('migration audit endpoint is owner scoped and has no HTTP write operation',
   assert.equal((await f.call('/api/data/migrations', { auth: a, method: 'POST', value: {} })).status, 404);
 });
 
-
-test('v2 preparation is private, revision guarded, persists and invalidates review when inputs change', async t => {
-  const f = await fixture(t, { archive: async data => Buffer.from(JSON.stringify(data)) });
-  const a = await f.account('alice'), b = await f.account('bob');
-  const fields = { company:'Synthetic',title:'Intern',jd:'Python developer',notes:'Original note' };
-  const job = (await f.call('/api/jobs',{method:'POST',auth:a,value:fields})).data;
-  const path='/api/jobs/'+job.id+'/preparation';
-  assert.equal((await f.call(path)).status,401);
-  assert.equal((await f.call(path,{auth:b})).status,404);
-  const initial=(await f.call(path,{auth:a})).data;
-  const value={...initial,notes:'Question: availability? Answer: to confirm.',reviewed:true};
-  assert.equal((await f.call(path,{method:'PUT',auth:b,value})).status,404);
-  assert.equal((await f.call(path,{method:'PUT',auth:a,value:{...value,notes:'x'.repeat(12001)}})).status,400);
-  const saved=await f.call(path,{method:'PUT',auth:a,value}); assert.equal(saved.status,200,saved.text);assert.equal(saved.data.reviewed,true);
-  assert.equal((await f.call(path,{method:'PUT',auth:a,value})).status,409);
-  await f.restart();assert.equal((await f.call(path,{auth:a})).data.notes,value.notes);
-  await f.call('/api/jobs/'+job.id+'/channel',{method:'PUT',auth:a,value:{channel:'both'}});
-  const changed=(await f.call(path,{auth:a})).data;assert.equal(changed.stale,true);assert.equal(changed.reviewed,false);
-  assert.equal((await f.call(path,{method:'PUT',auth:a,value:{...saved.data,reviewed:true}})).status,409);
-  const current=await f.call(path,{method:'PUT',auth:a,value:{...changed,reviewed:true}});assert.equal(current.status,200,current.text);
-  // Archive test double uses ZIP content-type, so parse its text explicitly.
-  const exported=JSON.parse((await f.call('/api/data/export',{method:'POST',auth:a})).text);
-  assert.equal(exported.preparation[0].notes,value.notes);
-  assert.equal(JSON.parse((await f.call('/api/data/export',{method:'POST',auth:b})).text).preparation.length,0);
-  const app=(await f.call('/api/jobs/'+job.id+'/application',{auth:a})).data;
-  assert.equal(app.submissions.length,0);assert.equal(app.versions.length,0);
-  assert.equal((await f.call('/api/jobs/'+job.id,{auth:a})).data.notes,fields.notes);
-});
-
-
-test('v2 form reading is owner scoped, never saves drafts and rejects changed inputs during reading', async t => {
-  let release; const f=await fixture(t,{applicationForm:()=>new Promise(resolve=>{release=resolve;})});
-  const a=await f.account('alice'),b=await f.account('bob');
-  const job=(await f.call('/api/jobs',{method:'POST',auth:a,value:{company:'Synthetic',title:'Intern',url:'https://job-boards.greenhouse.io/example/jobs/123'}})).data;
-  const base='/api/jobs/'+job.id, prep=(await f.call(base+'/preparation',{auth:a})).data;
-  assert.equal((await f.call(base+'/application-form',{method:'POST',auth:b,value:{basis:prep.basis}})).status,404);
-  assert.equal((await f.call(base+'/application-form',{method:'POST',auth:a,value:{basis:'old'}})).status,409);
-  const pending=f.call(base+'/application-form',{method:'POST',auth:a,value:{basis:prep.basis}});
-  while(!release) await new Promise(resolve=>setTimeout(resolve,1));
-  await f.call(base+'/channel',{method:'PUT',auth:a,value:{channel:'both'}}); release({questions:[]});
-  assert.equal((await pending).status,409);
-  assert.equal((await f.call(base+'/preparation',{auth:a})).data.revision,0);
-});
-
-test('question drafts persist per owner and job; stale bases and changed questions preserve old answers', async t => {
-  const f = await fixture(t), a = await f.account('alice'), b = await f.account('bob');
-  const j = (await f.call('/api/jobs',{auth:a,method:'POST',value:job})).data;
-  const url = `/api/jobs/${j.id}/question-draft`;
-  const initial = (await f.call(url,{auth:a})).data;
-  assert.equal(initial.draft,null);
-  const draft={form:{title:'Synthetic',source:'https://boards-api.greenhouse.io/v1/boards/test/jobs/123?questions=true',checkedAt:'2026-10-05T00:00:00Z',notice:'Local only',warnings:[],questions:[{label:'Name',section:'申请问题',required:true,fields:[{type:'input_text',options:[]}]}]},answers:[{selected:false,answer:'Preserve unselected answer'}]};
-  const payload={revision:initial.revision,basis:initial.basis,draft};
-  const saved=await f.call(url,{auth:a,method:'PUT',value:payload});assert.equal(saved.status,200,saved.text);
-  assert.equal((await f.call(url,{auth:b})).status,404);
-  assert.equal((await f.call(url,{auth:a,method:'PUT',value:payload})).status,409);
-  const s=new WorkspaceStore(f.database);
-  assert.deepEqual(s.questionDraft(a.id,j.id).draft,draft);
-  const other=s.saveJob(a.id,{...job,title:'Other job'});assert.equal(s.questionDraft(a.id,other.id).draft,null);
-  s.saveJob(a.id,{...job,jd:'Changed job description'},j.id);
-  const stale=s.questionDraft(a.id,j.id);assert.equal(stale.stale,true);
-  assert.throws(()=>s.saveQuestionDraft(a.id,j.id,{...stale,draft}),{status:409});
-  const next=s.saveQuestionDraft(a.id,j.id,{...stale,draft,reconfirmed:true});assert.equal(next.stale,false);
-  const changed=structuredClone(draft);changed.form.questions[0].label='Different question';
-  assert.throws(()=>s.saveQuestionDraft(a.id,j.id,{...next,draft:changed}),{status:409});
-  assert.deepEqual(s.questionDraft(a.id,j.id).draft,draft);
-  assert.equal(s.preparation(a.id,j.id).notes,'');
-  assert.deepEqual(s.exportData(a.id).questionDrafts[0].snapshot,draft);
-  assert.equal(s.exportData(b.id).questionDrafts.length,0);
-  s.close();
-  const {backupWorkspace,restoreWorkspace}=await import('../src/v2/backup.mjs');
-  const backupPath=resolve('output/test-runs',randomUUID()),restorePath=resolve('output/test-runs',randomUUID());
-  await backupWorkspace(f.database,backupPath);await restoreWorkspace(backupPath,restorePath);
-  const restored=new WorkspaceStore(resolve(restorePath,'workspaces.sqlite'));
-  assert.deepEqual(restored.questionDraft(a.id,j.id).draft,draft);restored.close();
-});
-
-test('question replacement archives answers atomically and requires explicit empty replacement', async t => {
-  const f=await fixture(t),a=await f.account('alice'),b=await f.account('bob');
-  const s=new WorkspaceStore(f.database);t.after(()=>s.close());const j=s.saveJob(a.id,job);
-  const form={title:'Original',source:'https://boards-api.greenhouse.io/v1/boards/test/jobs/123?questions=true',checkedAt:'2026-10-05T00:00:00Z',notice:'Local',warnings:[],questions:[{section:'申请问题',label:'Name',required:true,fields:[{type:'input_text',options:[]}]}]};
-  const original={form,answers:[{selected:true,answer:'Original answer'}]};
-  let current=s.saveQuestionDraft(a.id,j.id,{...s.questionDraft(a.id,j.id),draft:original});
-  const changed=structuredClone(original);changed.form.questions[0].required=false;
-  assert.throws(()=>s.saveQuestionDraft(a.id,j.id,{...current,draft:changed}),{status:409});
-  assert.throws(()=>s.saveQuestionDraft(a.id,j.id,{...current,draft:changed,replaceConfirmed:true}),{status:400});
-  changed.answers=[{selected:false,answer:''}];
-  const input={...current,draft:changed,replaceConfirmed:true};
-  s.db.exec("CREATE TRIGGER fail_question_write BEFORE UPDATE ON question_drafts BEGIN SELECT RAISE(ABORT,'synthetic failure'); END");
-  assert.throws(()=>s.saveQuestionDraft(a.id,j.id,input),/synthetic failure/);
-  assert.equal(s.questionDraft(a.id,j.id).history.length,0);assert.deepEqual(s.questionDraft(a.id,j.id).draft,original);
-  s.db.exec('DROP TRIGGER fail_question_write');
-  const next=s.saveQuestionDraft(a.id,j.id,input);assert.deepEqual(next.draft,changed);assert.equal(next.history.length,1);
-  assert.deepEqual(s.questionHistory(a.id,j.id,current.revision).draft,original);
-  assert.throws(()=>s.saveQuestionDraft(a.id,j.id,input),{status:409});
-  const path=`/api/jobs/${j.id}/question-history/${current.revision}`;
-  assert.equal((await f.call(path,{auth:b})).status,404);
-  assert.equal((await f.call(path,{auth:a})).data.draft.answers[0].answer,'Original answer');
-  assert.equal(s.exportData(a.id).questionHistory.length,1);assert.equal(s.exportData(b.id).questionHistory.length,0);
-  const {backupWorkspace,restoreWorkspace}=await import('../src/v2/backup.mjs');
-  const backupPath=resolve('output/test-runs',randomUUID()),restorePath=resolve('output/test-runs',randomUUID());
-  await backupWorkspace(f.database,backupPath);await restoreWorkspace(backupPath,restorePath);
-  const restored=new WorkspaceStore(resolve(restorePath,'workspaces.sqlite'));
-  assert.deepEqual(restored.questionHistory(a.id,j.id,current.revision).draft,original);restored.close();
-});
-
-test('local fill rehearsal is read-only, owner scoped and rejects stale confirmation', async t => {
- const f=await fixture(t),a=await f.account('alice'),b=await f.account('bob');
- const s=new WorkspaceStore(f.database);t.after(()=>s.close());const j=s.saveJob(a.id,job);
- const draft={form:{title:'Synthetic',source:'https://boards-api.greenhouse.io/v1/boards/test/jobs/123?questions=true',checkedAt:'2026-10-05T00:00:00Z',notice:'Local',warnings:[],questions:[{section:'申请问题',label:'First Name',required:true,fields:[{type:'input_text',options:[]}]}]},answers:[{selected:true,answer:'Synthetic'}]};
- let current=s.saveQuestionDraft(a.id,j.id,{...s.questionDraft(a.id,j.id),draft});
- const url=`/api/jobs/${j.id}/fill-rehearsal`,value={revision:current.revision,basis:current.basis};
- assert.equal((await f.call(url,{auth:b,method:'POST',value})).status,404);
- assert.equal((await f.call(url,{method:'POST',value})).status,401);
- const preview=await f.call(url,{auth:a,method:'POST',value});assert.equal(preview.status,200,preview.text);assert.equal(preview.data.fields[0].answer,'Synthetic');
- assert.equal((await f.call(url,{auth:a,method:'POST',value:{...value,fingerprint:preview.data.fingerprint}})).status,409);
- assert.equal((await f.call(url,{auth:a,method:'POST',value:{...value,confirmed:true,fingerprint:preview.data.fingerprint}})).status,200);
- assert.deepEqual(s.questionDraft(a.id,j.id),current);assert.equal(s.preparation(a.id,j.id).notes,'');
- current=s.saveQuestionDraft(a.id,j.id,{...current,draft:{...draft,answers:[{selected:true,answer:'Changed'}]}});
- assert.equal((await f.call(url,{auth:a,method:'POST',value:{...value,confirmed:true,fingerprint:preview.data.fingerprint}})).status,409);
- s.saveJob(a.id,{...job,jd:'Changed JD'},j.id);
- assert.equal((await f.call(url,{auth:a,method:'POST',value:{revision:current.revision,basis:s.questionDraft(a.id,j.id).basis}})).status,409);
-});
-
-test('browser fill codes are scoped, short-lived, single-use and invalidated by changes or logout', async t => {
- let time=Date.now();const f=await fixture(t,{now:()=>time}),a=await f.account('alice'),b=await f.account('bob');
- const s=new WorkspaceStore(f.database,{now:()=>time});t.after(()=>s.close());
- const url='https://job-boards.greenhouse.io/test/jobs/123';const j=s.saveJob(a.id,{...job,url});
- const draft={form:{title:'Synthetic',source:'https://boards-api.greenhouse.io/v1/boards/test/jobs/123?questions=true',checkedAt:new Date(time).toISOString(),notice:'Local',warnings:[],questions:[{section:'申请问题',label:'First Name',required:true,fields:[{type:'input_text',options:[]}]}]},answers:[{selected:true,answer:'Synthetic'}]};
- let state=s.saveQuestionDraft(a.id,j.id,{...s.questionDraft(a.id,j.id),draft});
- const issue=()=>f.call(`/api/jobs/${j.id}/browser-fill-code`,{auth:a,method:'POST',value:{revision:state.revision,basis:state.basis,confirmed:true}});
- const ext='chrome-extension://'+'a'.repeat(32);
- const use=(code,operation='preview',value={targetUrl:url},origin=ext)=>f.call('/api/browser-fill/'+operation,{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+code,'Sec-Fetch-Site':'cross-site'},value});
- assert.equal((await f.call(`/api/jobs/${j.id}/browser-fill-code`,{auth:b,method:'POST',value:{confirmed:true}})).status,404);
- let grant=(await issue()).data;
- assert.equal((await use(grant.code,'preview',{targetUrl:url},'https://evil.example')).status,403);
- assert.equal((await f.call('/api/jobs',{auth:a,headers:{Origin:ext}})).status,403);
- assert.equal((await f.call('/api/browser-fill/preview',{method:'OPTIONS',headers:{Origin:ext}})).status,204);
- assert.equal((await use(grant.code,'preview',{targetUrl:'https://job-boards.greenhouse.io/test/jobs/124'})).status,409);
- let preview=await use(grant.code);assert.equal(preview.status,200);assert.equal(preview.data.fields[0].answer,'Synthetic');
- assert.equal((await use(grant.code,'confirm',{targetUrl:url,fingerprint:preview.data.fingerprint})).status,409);
- assert.equal((await use(grant.code,'confirm',{targetUrl:url,fingerprint:preview.data.fingerprint,confirmed:true})).status,200);
- assert.equal((await use(grant.code)).status,403);
- grant=(await issue()).data;time+=180001;assert.equal((await use(grant.code)).status,403);
- grant=(await issue()).data;const replacement=(await issue()).data;assert.equal((await use(grant.code)).status,403);
- state=s.saveQuestionDraft(a.id,j.id,{...state,draft:{...draft,answers:[{selected:true,answer:'Changed'}]}});assert.equal((await use(replacement.code)).status,409);
- grant=(await issue()).data;await f.restart();assert.equal((await use(grant.code)).status,403);
- grant=(await issue()).data;await f.call('/api/logout',{auth:a,method:'POST',value:{}});assert.equal((await use(grant.code)).status,403);
- assert.equal(s.preparation(a.id,j.id).notes,'');assert.equal(s.application(a.id,j.id).submissions.length,0);
-});
 
 test('saved jobs can be hidden and restored without changing history; visibility is owner scoped and persistent', async t => {
   const f=await fixture(t), a=await f.account('alice'), b=await f.account('bob');
@@ -1127,11 +650,9 @@ test('v2 usability assets load and repeated save prepares one persistent unsubmi
   for(const response of results) assert.equal(response.status,200,response.text);
   assert.equal(results[0].data.id,results[1].data.id);
   const id=results[0].data.id;
-  const preparation=await f.call(`/api/jobs/${id}/preparation`,{auth:a});
-  assert.equal(preparation.status,200);
   const application=await f.call(`/api/jobs/${id}/application`,{auth:a});
   assert.deepEqual(application.data.submissions,[]);
-  assert.deepEqual(application.data.versions,[]);
+  assert.equal(application.data.versions,undefined);
   await f.restart();
   const saved=await f.call('/api/jobs',{auth:a});
   assert.equal(saved.data.length,1); assert.equal(saved.data[0].id,id);
@@ -1139,18 +660,18 @@ test('v2 usability assets load and repeated save prepares one persistent unsubmi
 });
 
 
-test('direct preparation persists one draft and restores notes without creating an application record', async t=>{
+test('opening a recommendation saves one job and keeps notes without creating an application record', async t=>{
  const f=await fixture(t),a=await f.account('direct');
  const candidate=catalogueJob({company:'Synthetic Direct',title:'Software Intern',location:'Toronto, Canada',url:'https://example.com/direct',jd:'Software internship Summer 2027 for 4 months.'},{id:'fixture',name:'Fixture'});
  const db=new WorkspaceStore(f.database);db.saveCatalogue({jobs:[candidate],sources:[],finishedAt:new Date().toISOString()});db.close();
  const responses=await Promise.all([1,2].map(()=>f.call(`/api/recommendations/${candidate.id}/prepare`,{auth:a,method:'POST',value:{}})));
  assert.equal(responses[0].status,200);assert.equal(responses[0].data.id,responses[1].data.id);
  const id=responses[0].data.id,base=`/api/jobs/${id}`;
- let prep=(await f.call(base+'/preparation',{auth:a})).data;
- assert.equal((await f.call(base+'/preparation',{auth:a,method:'PUT',value:{...prep,notes:'Synthetic persistent draft',reviewed:false}})).status,200);
+ const saved=(await f.call(base,{auth:a})).data;
+ assert.equal((await f.call(base,{auth:a,method:'PUT',value:{...saved,notes:'Synthetic persistent draft'}})).status,200);
  assert.deepEqual((await f.call('/api/applications',{auth:a})).data,[]);
  await f.restart();
- assert.equal((await f.call(base+'/preparation',{auth:a})).data.notes,'Synthetic persistent draft');
+ assert.equal((await f.call(base,{auth:a})).data.notes,'Synthetic persistent draft');
  assert.equal((await f.call('/api/jobs',{auth:a})).data.length,1);
  assert.deepEqual((await f.call('/api/applications',{auth:a})).data,[]);
 });
@@ -1179,17 +700,6 @@ test('manual submission requires explicit real-date confirmation and rejects cla
  const backup=resolve('output/test-runs',`confirmed-backup-${randomUUID()}`),restore=resolve('output/test-runs',`confirmed-restore-${randomUUID()}`);
  await backupWorkspace(f.database,backup);await restoreWorkspace(backup,restore);
  const restored=new WorkspaceStore(resolve(restore,'workspaces.sqlite'));assert.equal(restored.applications(a.id)[0].submissions[0].source,'manual-confirmation');restored.close();
-});
-
-test('material review is not an application and legacy submissions deduplicate against manual confirmation',async t=>{
- const f=await fixture(t,materialOptions),a=await f.account('legacy');
- const p=await prepareApplication(f,a);
- await f.call(`/api/files/${p.file.id}/preview`,{auth:a,method:'POST',value:{}});
- assert.equal((await f.call(`/api/jobs/${p.saved.id}/materials`,{auth:a,method:'POST',value:p.value})).status,200);
- assert.deepEqual((await f.call('/api/applications',{auth:a})).data,[]);
- const old=await correctionApplication(f,a),before=old.app.versions;
- const res=await f.call(old.prefix+'/submission-confirmation',{auth:a,method:'POST',value:{source:'manual-confirmation',confirmed:true,channel:'employer',date:old.input.date,receipt:old.input.receipt,requestId:randomUUID()}});
- assert.equal(res.status,200,res.text);assert.equal(res.data.submissions.length,1);assert.equal(res.data.submissions[0].id,old.record.id);assert.deepEqual(res.data.versions,before);
 });
 
 test('school confirmation binds the current School ID and preserves its maintenance lock',async t=>{
@@ -1237,20 +747,6 @@ test('confirmation correction withdrawal and restore preserve one record and aud
  assert.deepEqual((await f.call('/api/withdrawn-applications',{auth:a})).data,[]);
  const exported=JSON.parse((await f.call('/api/data/export',{auth:a,method:'POST',value:{}})).text);assert.equal(exported.confirmationChanges.length,3);assert.equal(exported.confirmationChanges[0].before.date,'2026-01-01');
  await f.restart();assert.equal((await f.call('/api/applications',{auth:a})).data[0].submissions[0].corrections.length,3);
-});
-
-test('restoring a withdrawn confirmation cannot duplicate a legacy material submission',async t=>{
- const f=await fixture(t,materialOptions),a=await f.account('compatconfirm'),p=await prepareApplication(f,a),base=`/api/jobs/${p.saved.id}`;
- const first=await f.call(base+'/submission-confirmation',{auth:a,method:'POST',value:{source:'manual-confirmation',confirmed:true,channel:'employer',date:'2026-01-01',requestId:randomUUID()}});
- const id=first.data.submissions[0].id,path=base+`/submission-confirmations/${id}/changes`;
- await f.call(path,{auth:a,method:'POST',value:{action:'withdraw',revision:0,confirmed:true,requestId:randomUUID()}});
- await f.call(`/api/files/${p.file.id}/preview`,{auth:a,method:'POST',value:{}});
- const materials=(await f.call(base+'/materials',{auth:a,method:'POST',value:p.value})).data;
- await f.call(base+'/channel',{auth:a,method:'PUT',value:{channel:'employer'}});
- const legacy=await f.call(base+'/submission',{auth:a,method:'POST',value:{channel:'employer',materialId:materials.versions[0].id,date:'2026-01-02',receipt:'legacy',confirmed:true,attachmentsComplete:true,requestId:randomUUID()}});
- assert.equal(legacy.status,200,legacy.text);
- assert.equal((await f.call(path,{auth:a,method:'POST',value:{action:'restore',revision:1,date:'2026-01-01',confirmed:true,requestId:randomUUID()}})).status,409);
- const current=(await f.call(base+'/application',{auth:a})).data;assert.equal(current.submissions.length,1);assert.equal(current.submissions[0].materialId,materials.versions[0].id);assert.equal(current.withdrawn.length,1);
 });
 
 test('local calendar confirmation date accepts the current local day without allowing future or invalid offsets',async t=>{
@@ -1345,29 +841,4 @@ test('school list HTTP writes require confirmed current preview and replay a los
  const first=await f.call('/api/school/opportunities',{auth:a,method:'POST',value});assert.equal(first.status,200,first.text);
  const second=await f.call('/api/school/opportunities',{auth:a,method:'POST',value});assert.deepEqual(second.data,first.data);
  assert.equal((await f.call('/api/applications',{auth:a})).data.length,1);
-});
-
-test('batch selected source stays independent of active resume; foreign files, stale JD, generated baselines and false submissions are rejected', async t => {
- const f=await fixture(t,{...editOptions,preview:async()=>({pages:1,images:[]})}),a=await f.account('batch-alice'),b=await f.account('batch-bob'),p=await wordApplication(f,a);
- const uploadWord=async(auth,name)=>(await f.call('/api/files',{auth,method:'POST',bytes:wordBytes,headers:{'Content-Type':'application/octet-stream','X-File-Name':name}})).data;
- const alternate=await uploadWord(a,'data.docx'),foreign=await uploadWord(b,'foreign.docx');
- await f.call('/api/files/'+alternate.id+'/parse',{auth:a,method:'POST',value:{}});
- const base='/api/jobs/'+p.job.id;
- assert.equal((await f.call(base+'/generation-draft',{auth:a,method:'POST',value:{resumeFileId:foreign.id}})).status,404);
- const draft=await f.call(base+'/generation-draft',{auth:a,method:'POST',value:{resumeFileId:alternate.id}});assert.equal(draft.status,200,draft.text);
- const value={...p.input,...draft.data,resumeFileId:alternate.id};
- const saved=await f.call(base+'/generation',{auth:a,method:'POST',value});assert.equal(saved.status,200,saved.text);
- assert.equal(saved.data.snapshot.context.resume.fileId,alternate.id);assert.equal(saved.data.snapshot.context.selectedResume,true);
- assert.equal((await f.call('/api/resume',{auth:a})).data.fileId,p.file.id);
- assert.equal((await f.call(base+'/application',{auth:a})).data.submissions.length,0);
- await f.call('/api/files/'+saved.data.pdfId+'/preview',{auth:a,method:'POST',value:{}});
- const reviewed=await f.call(base+'/materials',{auth:a,method:'POST',value:{contextHash:saved.data.snapshot.context.hash,resumeFileId:saved.data.pdfId,confirmed:true}});
- assert.equal(reviewed.status,200,reviewed.text);assert.equal(reviewed.data.versions[0].snapshot.context.resume.fileId,alternate.id);assert.equal(reviewed.data.versions[0].stale,false);assert.equal(reviewed.data.submissions.length,0);
- assert.equal((await f.call('/api/files/'+saved.data.pdfId,{auth:b})).status,404);
- assert.equal((await f.call(base+'/generation-draft',{auth:a,method:'POST',value:{resumeFileId:saved.data.docxId}})).status,409);
- assert.equal((await f.call(base+'/generation/'+saved.data.id+'/edit-draft',{auth:a,method:'POST',value:{}})).status,200);
- await f.call(base,{auth:a,method:'PUT',value:{...p.job,jd:'Different JD requires React and accessibility.'}});
- assert.equal((await f.call(base+'/generation',{auth:a,method:'POST',value})).status,409);
- assert.equal((await f.call(base+'/generation',{auth:a})).data[0].stale,true);
- assert.deepEqual((await f.call('/api/files/'+alternate.id,{auth:a})).bytes,wordBytes);
 });

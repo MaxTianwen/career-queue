@@ -24,7 +24,7 @@
         <div class="intro">
           <span class="eyebrow">YOUR OWN WORKSPACE</span>
           <h1>管理你的求职申请</h1>
-          <p>整理简历、准备材料、跟进申请。</p>
+          <p>发现岗位、按简历评分、记录投递。</p>
         </div>
         <div class="panel">
           <form id="auth-form">
@@ -132,14 +132,14 @@
             >申请记录</button
           ><button data-tab="files">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 3h8v12H4z" /></svg>我的文件</button
-          ><button data-tab="jobs" hidden>准备申请 <span id="job-count">0</span></button
+          ><button data-tab="jobs" hidden>岗位详情 <span id="job-count">0</span></button
           ><button data-tab="school" hidden>学校对照</button>
         </nav>
         <div class="heading workspace-heading">
           <div>
             <span class="eyebrow">2027 / CAREER QUEUE</span>
             <h1 id="view-title" tabindex="-1">发现机会</h1>
-            <p id="view-subtitle" class="muted">筛选适合你的机会，直接开始准备。</p>
+            <p id="view-subtitle" class="muted">筛选适合你的机会，复制给 Claude 定制材料。</p>
           </div>
           <button id="new-job" class="primary">＋ 手动添加职位</button>
         </div>
@@ -235,7 +235,9 @@
               <form id="job-form">
                 <span class="eyebrow" id="job-mode">新职位</span>
                 <h2 id="job-title">准备职位资料</h2>
-                <p class="muted">填写公司和职位名称，可粘贴岗位链接或职位描述；保存后继续准备申请材料。</p>
+                <p class="muted">
+                  填写公司和职位名称，可粘贴岗位链接或职位描述；保存后可复制给 Claude，投递后在详情页登记。
+                </p>
                 <button id="back-school-jobs" type="button" hidden>返回学校职位</button
                 ><input type="hidden" name="id" /><label>公司<input name="company" maxlength="200" required /></label
                 ><label>职位名称<input name="title" maxlength="200" required /></label>
@@ -276,24 +278,58 @@
             </details>
             <section id="application-panel" hidden>
               <div class="list-heading">
-                <h2>申请材料与记录</h2>
-                <button id="application-reload" type="button">刷新材料区</button>
+                <h2>投递与跟进</h2>
+                <button id="application-reload" type="button">刷新</button>
               </div>
-              <p id="preparation-route"></p>
-              <a id="job-link" target="_blank" rel="noreferrer noopener" hidden>打开岗位官网 ↗</a>
-              <details id="browser-assistant" hidden>
-                <summary>可选：浏览器填写辅助</summary>
-                <p>这份岗位支持读取申请问题。先保存并核对答案，再连接扩展；不会自动提交。</p>
-                <button id="pairing-entry" type="button">连接浏览器填写辅助</button>
-                <p id="pairing-entry-status" role="status"></p>
-              </details>
+              <div class="actions">
+                <a id="job-link" class="button-link" target="_blank" rel="noreferrer noopener" hidden>打开岗位官网 ↗</a
+                ><button id="copy-for-claude" type="button">复制岗位信息给 Claude</button>
+              </div>
+              <p id="copy-status" role="status"></p>
               <p id="application-status" role="status"></p>
-              <button id="prepare-baseline" type="button" hidden>去我的文件启用简历</button>
               <fieldset id="application-fields" disabled>
+                <form id="confirmation-form">
+                  <h3>记录已投递</h3>
+                  <p class="muted">
+                    在外部投完后登记一次：渠道、日期，以及这次发出去的简历和求职信。只记文件名，不上传文件。
+                  </p>
+                  <p id="submission-school-context" class="muted"></p>
+                  <label
+                    >投递渠道<select name="channel">
+                      <option value="employer">官网</option>
+                      <option value="school">学校</option>
+                      <option value="linkedin">LinkedIn Easy Apply</option>
+                    </select></label
+                  ><label>投递日期<input name="date" type="date" required /></label>
+                  <div class="file-name-field">
+                    <label
+                      >所用简历<input name="resumeName" maxlength="200" placeholder="例如 Resume_Acme_Data.pdf"
+                    /></label>
+                    <label class="file-pick"
+                      >选择文件<input type="file" data-fills="resumeName" accept=".pdf,.doc,.docx"
+                    /></label>
+                  </div>
+                  <div class="file-name-field">
+                    <label
+                      >所用求职信（选填）<input
+                        name="coverName"
+                        maxlength="200"
+                        placeholder="例如 CoverLetter_Acme.pdf"
+                    /></label>
+                    <label class="file-pick"
+                      >选择文件<input type="file" data-fills="coverName" accept=".pdf,.doc,.docx"
+                    /></label>
+                  </div>
+                  <label>回执 / 备注（选填）<input name="receipt" maxlength="500" /></label
+                  ><button class="primary">记录已投递</button>
+                  <p id="confirmation-status" role="status"></p>
+                </form>
+                <h3>投递记录</h3>
+                <div id="submission-history"></div>
                 <details id="channel-details">
-                  <summary>申请途径（准备材料时无需填写）</summary>
+                  <summary>申请途径（学校岗位：是否还需官网投递）</summary>
                   <form id="channel-form">
-                    <p>学校 Portal 与官网分别记录提交。请按该岗位原文确认是否需要双提交；不确定时保留“待确认”。</p>
+                    <p>学校 Portal 与官网分别记录。请按岗位原文确认是否需要两边都投；不确定时保留“待确认”。</p>
                     <label
                       >申请途径<select name="channel">
                         <option value="unknown">待确认</option>
@@ -302,203 +338,9 @@
                         <option value="school-only">仅学校 Portal</option>
                         <option value="linkedin">LinkedIn Easy Apply</option>
                       </select></label
-                    ><button>保存渠道选择</button>
+                    ><button>保存申请途径</button>
                   </form>
                 </details>
-                <h3>1. 准备简历</h3>
-                <details id="generation-panel">
-                  <summary>从当前 Word 简历生成</summary>
-                  <p class="muted">
-                    只在同一经历内重排格式一致的原文要点，不添加经历或进行 AI
-                    改写。保留字体、字号和版式，超过一页则停止。请先关闭本机 Word 文档。
-                  </p>
-                  <button id="prepare-word" type="button">准备修改对照</button>
-                  <form id="generation-form" hidden>
-                    <p id="generation-baseline"></p>
-                    <p id="generation-availability" role="status"></p>
-                    <button id="generation-recheck" type="button">重新核查开放状态</button>
-                    <div id="generation-groups"></div>
-                    <label class="check"
-                      ><input name="confirmed" type="checkbox" required />我已核对对照，确认本次要点顺序</label
-                    ><label class="check"
-                      ><input
-                        name="openConfirmed"
-                        type="checkbox"
-                        required
-                      />我已核对开放结果；需本人核实时，已在申请入口确认仍接受申请</label
-                    ><button class="primary">确认并生成一页简历</button>
-                  </form>
-                  <div id="generated-list"></div>
-                </details>
-                <form id="word-edit-form" hidden>
-                  <h3>修改简历文字</h3>
-                  <p id="word-edit-source" class="muted"></p>
-                  <p id="edit-availability" role="status"></p>
-                  <button id="edit-recheck" type="button">重新核查开放状态</button>
-                  <p class="muted">
-                    只修改下列格式可保留的正文段落。姓名、标题、表格和混合格式内容保持原样；编辑后另存一页 PDF /
-                    Word，不改变评分基准或旧投递记录。
-                  </p>
-                  <div id="word-edit-fields"></div>
-                  <label class="check"
-                    ><input name="confirmed" type="checkbox" required />我已核对修改后的内容真实，没有夸大经历</label
-                  ><label class="check"
-                    ><input
-                      name="openConfirmed"
-                      type="checkbox"
-                      required
-                    />我已核对开放结果；需本人核实时，已在申请入口确认仍接受申请</label
-                  >
-                  <div class="actions">
-                    <button class="primary">检查一页版式并另存</button
-                    ><button id="cancel-word-edit" type="button">取消编辑</button>
-                  </div>
-                  <p id="word-edit-status" role="status"></p>
-                </form>
-                <p class="muted">
-                  也可使用自己已准备的
-                  PDF。生成或编辑成功后自动选入下方，无需下载再上传；仍需预览和确认。简历须为一页；预览确认在当前会话内有效
-                  15 分钟。
-                </p>
-                <details id="upload-existing">
-                  <summary>使用已经准备好的 PDF</summary>
-                  <form id="material-upload">
-                    <label
-                      >文件用途<select name="kind">
-                        <option value="resume">Resume · 简历</option>
-                        <option value="cover">Cover Letter · 求职信（选填）</option>
-                      </select></label
-                    ><label>添加 PDF 原件<input name="file" type="file" accept=".pdf" required /></label
-                    ><button>上传到我的文件</button>
-                  </form>
-                </details>
-                <details id="review-materials">
-                  <summary>预览并保存准备好的材料</summary>
-                  <form id="material-form">
-                    <label>简历 PDF<select name="resumeFileId" required></select></label
-                    ><button id="preview-resume" type="button">预览所选简历</button
-                    ><label>Cover Letter PDF（可选）<select name="coverFileId"></select></label
-                    ><button id="preview-cover" type="button">预览所选 Cover Letter</button>
-                    <p id="material-context" class="muted"></p>
-                    <label class="check"
-                      ><input
-                        type="checkbox"
-                        name="confirmed"
-                        required
-                      />我已预览所选材料，核对内容、版式及其与当前简历和 JD 的对应关系</label
-                    ><button class="primary">保存已审阅材料版本</button>
-                  </form>
-                </details>
-                <details id="preparation-panel">
-                  <summary>2. 申请问题与笔记（按需）</summary>
-                  <div id="preparation-summary"></div>
-                  <button id="read-application-form" type="button">读取这份申请表的问题</button>
-                  <div id="application-form-preview"></div>
-                  <form id="preparation-form">
-                    <label
-                      >申请问题与答案草稿<textarea
-                        name="notes"
-                        rows="7"
-                        maxlength="12000"
-                        placeholder="从实际申请表复制问题，填写自己的答案；也可记下需要补充的附件。不要保存密码或验证码。"
-                      ></textarea></label
-                    ><label class="check"
-                      ><input name="reviewed" type="checkbox" />我已按当前岗位、简历、材料和学校关联核对这份草稿</label
-                    >
-                    <div class="actions">
-                      <button class="primary">保存准备草稿</button
-                      ><button id="preparation-reload" type="button">刷新依据，保留文字</button>
-                    </div>
-                    <p id="preparation-status" role="status"></p>
-                  </form>
-                  <p class="muted">
-                    仅保存到本账号。仅在点击时读取受支持的公开申请问题，不填写网页或提交；保存草稿不代表材料审阅或投递成功。
-                  </p>
-                </details>
-                <details id="submission-details">
-                  <summary>3. 已在网站提交？记录结果</summary>
-                  <p class="muted">
-                    请先在对应网站完成申请；这里仅记录结果。成绩单等其他必需附件仍由你在申请网站上传。
-                  </p>
-                  <p id="submission-school-context" class="muted"></p>
-                  <form id="confirmation-form">
-                    <h3>确认已提交</h3>
-                    <p>自动回传：暂不支持。请在实际提交成功后确认一次，系统会加入申请记录；无需在这里先准备材料。</p>
-                    <label
-                      >实际提交渠道<select name="channel">
-                        <option value="employer">官网</option>
-                        <option value="school">学校</option>
-                        <option value="linkedin">LinkedIn Easy Apply</option>
-                      </select></label
-                    ><label>实际提交日期（当前本地日期，可更正）<input name="date" type="date" required /></label
-                    ><label>成功回执 / 备注（选填）<input name="receipt" maxlength="500" /></label
-                    ><label class="check"
-                      ><input
-                        name="confirmed"
-                        type="checkbox"
-                        required
-                      />本人确认已在对应网站提交成功（不是仅打开网页或保存草稿）</label
-                    ><button class="primary">确认已提交，加入申请记录</button>
-                    <p id="confirmation-status" role="status"></p>
-                  </form>
-                  <details>
-                    <summary>可选：关联本机已审阅材料版本</summary>
-                    <form id="submission-form">
-                      <label
-                        >实际提交渠道<select name="channel">
-                          <option value="employer">官网</option>
-                          <option value="school">学校</option>
-                          <option value="linkedin">LinkedIn Easy Apply</option>
-                        </select></label
-                      ><label>实际使用的材料版本<select name="materialId" required></select></label
-                      ><label>实际提交日期（多伦多日期）<input name="date" type="date" required /></label
-                      ><label>回执 / 备注（选填）<input name="receipt" maxlength="500" /></label
-                      ><label class="check"
-                        ><input
-                          name="attachmentsComplete"
-                          type="checkbox"
-                          required
-                        />我确认本次要求的附件已全部提交</label
-                      ><label class="check"
-                        ><input name="confirmed" type="checkbox" required />我已在对应网站实际提交成功</label
-                      ><label class="check"
-                        ><input
-                          name="staleAcknowledged"
-                          type="checkbox"
-                        />若材料依据已变化，我确认这是当时实际使用的旧版本</label
-                      ><button class="primary">记录本人已提交</button>
-                    </form>
-                  </details>
-                </details>
-                <details id="history-details">
-                  <summary>材料与提交历史</summary>
-                  <p class="muted">可更正日期、渠道或回执，并保留原记录与更正原因；当时使用的材料保持不变。</p>
-                  <div id="material-history"></div>
-                </details>
-                <form id="submission-correction-form" class="correction-form" hidden aria-labelledby="correction-title">
-                  <h3 id="correction-title">更正提交记录</h3>
-                  <p id="correction-source" class="muted"></p>
-                  <label>更正后的提交渠道<select name="channel" required></select></label
-                  ><label>更正后的实际提交日期（多伦多日期）<input name="date" type="date" required /></label
-                  ><label>更正后的回执 / 备注（选填）<input name="receipt" maxlength="500" /></label
-                  ><label
-                    >更正原因<textarea
-                      name="reason"
-                      rows="3"
-                      maxlength="500"
-                      required
-                      placeholder="例如：把学校提交误记成官网提交"
-                    ></textarea>
-                  </label>
-                  <p class="muted">
-                    仅修正本机记录，不改变申请网站上的提交。目标渠道已有记录时不会覆盖；本期不支持撤销误记。
-                  </p>
-                  <div class="actions">
-                    <button class="primary">保存更正并保留历史</button
-                    ><button id="cancel-submission-correction" type="button">取消更正</button>
-                  </div>
-                  <p id="correction-status" role="status"></p>
-                </form>
               </fieldset>
             </section>
           </aside>
@@ -511,7 +353,7 @@
         <section id="school-jobs-tab" hidden>
           <details class="school-import">
             <summary>导入 / 更新学校职位列表</summary>
-            <p class="muted">复制学校表格，导入后直接准备申请。</p>
+            <p class="muted">复制学校表格，导入后查看岗位并登记投递。</p>
             <form id="school-paste-form" class="panel">
               <label
                 >学校职位列表<textarea
@@ -583,7 +425,7 @@
                   ><button id="school-clear-choices" type="button">清空全部选择</button>
                 </div>
                 <p class="muted">
-                  保存不会改变已有 JD、备注、材料、申请渠道或提交记录。独立学校候选须补充完整 JD 后才能匹配和准备材料。
+                  保存不会改变已有 JD、备注、材料、申请渠道或提交记录。独立学校候选须补充完整 JD 后才能匹配评分。
                 </p>
               </form>
             </section>
@@ -713,15 +555,7 @@
         <button id="file-preview-retry" type="button" hidden>重试预览</button>
         <div id="file-preview-content"></div>
       </dialog>
-      <dialog id="pdf-dialog" aria-labelledby="pdf-title">
-        <div class="heading">
-          <h2 id="pdf-title">PDF 预览</h2>
-          <button id="close-pdf" type="button">关闭预览</button>
-        </div>
-        <p class="muted">这是原件的逐页图像。请检查内容、排版和页数；关闭后再确认审阅。</p>
-        <div id="pdf-pages"></div>
-      </dialog>
     </main>
-    <footer>Career Queue <span>准备有据，提交留痕。</span></footer>
+    <footer>Career Queue <span>发现、评分、投递留痕。</span></footer>
   </body>
 </html>

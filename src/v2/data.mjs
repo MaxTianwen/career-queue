@@ -1,18 +1,10 @@
 import { execFile } from 'node:child_process';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fail } from './store.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-export async function wordWorkUsage(owner) {
-  try {
-    return (await readdir(resolve(root, 'private/v2-local/word-work', owner))).length;
-  } catch (error) {
-    if (error.code === 'ENOENT') return 0;
-    throw error;
-  }
-}
 export async function exportArchive(data, python) {
   if (!python) {
     try {

@@ -31,7 +31,7 @@ test('v2 school preview retains requisitions and finds preference-hidden candida
   assert.deepEqual(f.store.jobs(f.owner), []); assert.deepEqual(f.store.schoolLinks(f.owner), []);
   const saved = f.store.importSchool(f.owner, f.input(text, [{ index: 0, target: `catalogue:${f.job.id}` }]));
   const app = f.store.application(f.owner, saved.saved[0].jobId);
-  assert.deepEqual(app.submissions, []); assert.equal(app.channel, 'unknown'); assert.equal(app.context.job.jd, raw.jd);
+  assert.deepEqual(app.submissions, []); assert.equal(app.channel, 'unknown'); assert.equal(app.job.jd, raw.jd);
 });
 
 test('v2 linking school rows preserves saved notes, JD, channel, materials and submission history', t => {
@@ -53,7 +53,7 @@ test('v2 unmatched school candidates stay private, unscored and without invented
   assert.equal(preview.rows[0].category, 'unmatched');
   const { saved } = f.store.importSchool(f.owner, f.input(text, [{ index: 0, target: 'new' }]));
   const job = f.store.job(f.owner, saved[0].jobId);
-  assert.equal(job.url, ''); assert.equal(job.jd, ''); assert.equal(f.store.application(f.owner, job.id).context.ready, false);
+  assert.equal(job.url, ''); assert.equal(job.jd, ''); assert.equal(f.store.application(f.owner, job.id).job.jd, '');
   assert.deepEqual(f.store.schoolLinks(f.other), []); assert.deepEqual(f.store.exportData(f.other).schoolLinks, []);
   assert.equal(f.store.exportData(f.owner).schoolLinks[0].row.sourceStatus, 'Applied');
 });
@@ -121,9 +121,7 @@ function maintenance(f, link, action, extra = {}) {
 }
 function submission(f, jobId, channel) {
   f.store.setApplicationChannel(f.owner, jobId, { channel: 'both' });
-  const material = randomUUID(), context = f.store.materialContext(f.owner, jobId);
-  f.store.db.prepare('INSERT INTO materials VALUES (?,?,?,?,?,?)').run(material, f.owner, jobId, material, JSON.stringify({ context }), f.store.now());
-  return f.store.recordSubmission(f.owner, jobId, { channel, schoolRevision: f.store.schoolContext(f.owner, jobId)?.revision ?? null, materialId: material, date: '2026-01-01', confirmed: true, attachmentsComplete: true }).submissions.find(row => row.channel === channel);
+  return f.store.confirmSubmission(f.owner, jobId, { source: 'manual-confirmation', channel, schoolRevision: f.store.schoolContext(f.owner, jobId)?.revision ?? null, date: '2026-01-01', confirmed: true, requestId: randomUUID() }).submissions.find(row => row.channel === channel);
 }
 
 test('school maintenance permits employer-submitted relink and unlink without moving job, material or application history', t => {
@@ -150,7 +148,7 @@ test('only matching School ID actual school submission locks unlink/relink and k
   f.store.changeSchool(f.owner, link.schoolId, input);
   assert.equal(f.store.schoolLinks(f.owner)[0].row.deadline, '2026-11-30T23:59:00-05:00');
   const source = f.store.schoolSubmissionSources(f.owner)[0]; assert.equal(source.submissionId, record.id);
-  assert.deepEqual(source.row, link.row); assert.equal(source.basis, 'submission');
+  assert.deepEqual(source.row, link.row); assert.equal(source.basis, 'manual-confirmation');
   assert.deepEqual(f.store.application(f.owner, link.jobId), before);
 });
 
@@ -196,56 +194,16 @@ test('school relink rejects occupied and foreign targets and rolls audit back on
   assert.equal(f.store.schoolHistory(f.owner).length, 2); assert.deepEqual(f.store.schoolLinks(f.owner)[0], link);
 });
 
-test('school source identity survives channel corrections and is not reassigned to a different School ID', t => {
-  const f = fixture(t), link = linked(f), record = submission(f, link.jobId, 'school');
-  const correction = { channel: 'employer', date: record.date, receipt: '', reason: 'Wrong channel', revision: 0, requestId: randomUUID() };
-  f.store.correctSubmission(f.owner, link.jobId, record.id, correction);
-  assert.equal(f.store.schoolRecords(f.owner)[0].locked, false);
-  f.store.changeSchool(f.owner, link.schoolId, maintenance(f, link, 'unlink'));
-  const replacement = linked(f, '900002', f.store.job(f.owner, link.jobId));
-  f.store.correctSubmission(f.owner, link.jobId, record.id, { ...correction, channel: 'school', revision: 1, requestId: randomUUID() });
-  assert.equal(f.store.schoolSubmissionSources(f.owner)[0].schoolId, '900001');
-  assert.equal(f.store.schoolRecords(f.owner)[0].locked, false);
-  assert.deepEqual(f.store.schoolRecords(f.owner)[0].submissions, []);
-  assert.match(f.store.schoolRecords(f.owner)[0].status, /当前 School ID 尚无/);
-  f.store.changeSchool(f.owner, replacement.schoolId, maintenance(f, replacement, 'unlink'));
-  const text = paste(schoolRow());
-  assert.throws(() => f.store.importSchool(f.owner, f.input(text, [{ index: 0, target: 'new' }])), { status: 409 });
-});
-
-test('later school association records when identity became known without rewriting an earlier submission', t => {
-  const f = fixture(t), job = f.store.saveJob(f.owner, raw); submission(f, job.id, 'school');
-  const before = f.store.application(f.owner, job.id); linked(f, '900001', job);
-  const source = f.store.schoolSubmissionSources(f.owner)[0]; assert.equal(source.basis, 'confirmed-association');
-  assert.equal(f.store.schoolRecords(f.owner)[0].locked, true); assert.deepEqual(f.store.application(f.owner, job.id), before);
-  assert.equal(f.store.exportData(f.owner).schoolSubmissionSources.length, 1); assert.equal(f.store.exportData(f.owner).schoolHistory.length, 1);
-  assert.deepEqual(f.store.exportData(f.other).schoolSubmissionSources, []);
-});
-
 test('school submission rejects a stale association after unlink/relink and cannot silently capture a new School ID', t => {
   const f = fixture(t), link = linked(f), job = f.store.job(f.owner, link.jobId);
   f.store.setApplicationChannel(f.owner, job.id, { channel: 'both' });
-  const material = randomUUID();
-  f.store.db.prepare('INSERT INTO materials VALUES (?,?,?,?,?,?)').run(material, f.owner, job.id, material, JSON.stringify({ context: f.store.materialContext(f.owner, job.id) }), f.store.now());
-  const value = { channel: 'school', schoolRevision: link.revision, materialId: material, date: '2026-01-01', confirmed: true, attachmentsComplete: true, requestId: randomUUID() };
+  const value = { source: 'manual-confirmation', channel: 'school', schoolRevision: link.revision, date: '2026-01-01', confirmed: true, requestId: randomUUID() };
   f.store.changeSchool(f.owner, link.schoolId, maintenance(f, link, 'unlink'));
-  assert.throws(() => f.store.recordSubmission(f.owner, job.id, value), { status: 409 });
+  assert.throws(() => f.store.confirmSubmission(f.owner, job.id, value), { status: 409 });
   const replacement = linked(f, '900002', job);
-  assert.throws(() => f.store.recordSubmission(f.owner, job.id, value), { status: 409 });
-  assert.throws(() => f.store.recordSubmission(f.owner, job.id, { ...value, schoolRevision: undefined }), { status: 409 });
+  assert.throws(() => f.store.confirmSubmission(f.owner, job.id, value), { status: 409 });
+  assert.throws(() => f.store.confirmSubmission(f.owner, job.id, { ...value, schoolRevision: undefined }), { status: 409 });
   assert.deepEqual(f.store.application(f.owner, job.id).submissions, []);
-  f.store.recordSubmission(f.owner, job.id, { ...value, schoolRevision: replacement.revision });
+  f.store.confirmSubmission(f.owner, job.id, { ...value, schoolRevision: replacement.revision });
   assert.equal(f.store.schoolSubmissionSources(f.owner)[0].schoolId, '900002');
-});
-
-
-test('first school channel correction checks current association and preserves employer history on conflict', t => {
-  const f = fixture(t), link = linked(f), record = submission(f, link.jobId, 'employer');
-  const before = f.store.application(f.owner, link.jobId);
-  f.store.changeSchool(f.owner, link.schoolId, maintenance(f, link, 'update', { row: { ...link.row, location: 'Markham' } }));
-  const value = { channel: 'school', date: record.date, receipt: '', reason: 'Correct channel', revision: 0, requestId: randomUUID(), schoolRevision: link.revision };
-  assert.throws(() => f.store.correctSubmission(f.owner, link.jobId, record.id, value), { status: 409 });
-  assert.deepEqual(f.store.application(f.owner, link.jobId), before);
-  f.store.correctSubmission(f.owner, link.jobId, record.id, { ...value, schoolRevision: f.store.schoolContext(f.owner, link.jobId).revision });
-  assert.equal(f.store.schoolSubmissionSources(f.owner)[0].schoolId, link.schoolId);
 });

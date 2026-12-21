@@ -222,6 +222,7 @@ test('HTTP routes are owner-scoped and the Excel export contains the record and 
   assert(files['xl/worksheets/sheet1.xml'].includes('2026-10-12'));
   assert(files['xl/worksheets/sheet1.xml'].includes('等待面试'));
   assert(files['xl/worksheets/sheet1.xml'].includes('使用的简历'));
+  assert(files['xl/worksheets/sheet1.xml'].includes('使用的求职信'));
   assert(files['xl/worksheets/_rels/sheet1.xml.rels'].includes('https://example.invalid/jobs/a'));
   assert(files['xl/worksheets/sheet2.xml'].includes('A &amp; B &lt;test&gt;'));
   const empty = unzip(Buffer.from(await (await fetch(origin + '/api/applications/export.xlsx', { headers: bob })).arrayBuffer()));

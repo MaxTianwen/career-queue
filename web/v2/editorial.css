@@ -638,8 +638,7 @@ dialog {
 dialog::backdrop {
   background: #14233d80;
 }
-#confirmation-form,
-.correction-form {
+#confirmation-form {
   border-radius: 12px;
 }
 .auth-layout {
@@ -1836,73 +1835,6 @@ body.signed-in > footer {
   flex-wrap: wrap;
 }
 
-.batch-preparation {
-  margin: 1rem 0;
-  padding: 1rem;
-  border: 1px solid var(--control);
-  border-radius: 0.6rem;
-}
-.batch-preparation label {
-  display: block;
-  margin: 0.6rem 0;
-}
-.batch-preparation select {
-  max-width: 100%;
-  width: 100%;
-}
-.batch-item {
-  border-top: 1px solid var(--control);
-  padding: 1rem 0;
-  overflow-wrap: anywhere;
-}
-.batch-item button {
-  margin: 0.25rem;
-}
-.batch-item input[type='checkbox'] {
-  width: auto;
-  margin: 0.5rem;
-}
-
-.batch-pdf-preview img {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-width: 700px;
-}
-.batch-selection {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-.batch-selection input[type='checkbox'] {
-  width: 20px;
-  height: 20px;
-  min-height: 20px;
-  margin: 0;
-}
-.batch-item input[type='checkbox'] {
-  min-height: 20px;
-  height: 20px;
-}
-
-.offline-exchange article {
-  border: 1px solid var(--line);
-  padding: 12px;
-  margin: 12px 0;
-  overflow-wrap: anywhere;
-}
-.offline-exchange pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-width: 100%;
-}
-.offline-exchange input[type='file'] {
-  max-width: 100%;
-}
-.offline-exchange button {
-  margin: 4px;
-}
-
 /* Keep company identity separate from wrapping status/selection controls. */
 .card-header {
   display: flex;
@@ -1920,16 +1852,7 @@ body.signed-in > footer {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.card-actions .batch-selection {
-  flex: 0 1 auto;
-  max-width: 100%;
-  min-height: 32px;
-  font-size: 14px;
-  line-height: 1.5;
-}
-.card-actions .batch-selection input {
-  flex: 0 0 20px;
-}
+
 .opportunity-grid > .discovery-rules {
   grid-column: 1/-1;
   margin: 0;

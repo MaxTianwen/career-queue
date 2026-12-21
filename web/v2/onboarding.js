@@ -19,8 +19,8 @@ export function onboardingSteps({ baseline, catalogue, prepared }) {
     },
     {
       id: 'prepared',
-      label: '选岗准备材料',
-      hint: '在职位卡片上点「准备申请」，或勾选多个岗位批量准备。',
+      label: '选岗并登记投递',
+      hint: '点「复制给 Claude」定制材料，在外部投递后，到岗位详情里记录所用简历。',
       done: prepared
     }
   ];

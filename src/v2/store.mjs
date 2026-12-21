@@ -3,7 +3,6 @@ import { sha256 as hash } from '../hash.mjs';
 import { refreshNovelty } from './refresh-novelty.mjs';
 import { WorkspaceSecurity } from './workspace-security.mjs';
 import { readAliases, projectAliases, installAliasTable } from './opportunity-aliases.mjs';
-import { installOfflineExchange } from './offline-exchange.mjs';
 import {
   installResumeRouting,
   resolveResume,
@@ -188,8 +187,11 @@ export class WorkspaceStore {
       ['withdrawn', 'INTEGER NOT NULL DEFAULT 0'],
       ['revision', 'INTEGER NOT NULL DEFAULT 0'],
       ['timezone_offset', 'INTEGER'],
-      // Optional: the reviewed material version used for a submission recorded after the fact.
-      ['material_id', 'TEXT']
+      // Material version linked by 3.5.2; no longer written, still read for old records.
+      ['material_id', 'TEXT'],
+      // File names of the resume / cover letter actually sent (prepared outside Career Queue).
+      ['resume_name', "TEXT NOT NULL DEFAULT ''"],
+      ['cover_name', "TEXT NOT NULL DEFAULT ''"]
     ]) {
       if (!confirmationColumns.some(column => column.name === name))
         this.db.exec(`ALTER TABLE submission_confirmations ADD COLUMN ${name} ${type}`);
@@ -261,7 +263,10 @@ export class WorkspaceStore {
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS notion_sync (user_id TEXT NOT NULL REFERENCES users(id), job_id TEXT NOT NULL REFERENCES jobs(id), page_id TEXT NOT NULL, hash TEXT NOT NULL, synced INTEGER NOT NULL, PRIMARY KEY(user_id,job_id))'
     );
-    installOfflineExchange(this.db);
+    // History tables of the removed in-app material tools (3.x); kept so old rows stay readable.
+    this.db
+      .exec(`CREATE TABLE IF NOT EXISTS offline_packets(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),created INTEGER NOT NULL,snapshot TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS offline_results(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),packet_id TEXT NOT NULL REFERENCES offline_packets(id),job_id TEXT NOT NULL REFERENCES jobs(id),fingerprint TEXT NOT NULL,created INTEGER NOT NULL,snapshot TEXT NOT NULL,UNIQUE(user_id,packet_id,job_id,fingerprint));`);
     installAliasTable(this.db);
     // Record the association known at upgrade, never claim it existed at the submission date.
     this.db
@@ -1888,111 +1893,33 @@ export class WorkspaceStore {
       throw error;
     }
   }
-  generatedResumes(owner, id) {
-    this.job(owner, id);
-    return this.db
-      .prepare(
-        'SELECT id,pdf_id pdfId,docx_id docxId,snapshot,created FROM generated_resumes WHERE user_id=? AND job_id=? ORDER BY created DESC,rowid DESC'
-      )
-      .all(owner, id)
-      .map(row => ({
-        ...row,
-        snapshot: JSON.parse(row.snapshot),
-        stale: !this.generationContextMatches(owner, id, JSON.parse(row.snapshot).context)
-      }));
-  }
-  saveGenerated(owner, id, context, result, fingerprint, parentId = null) {
-    if (!this.generationContextMatches(owner, id, context))
-      fail(409, '生成期间岗位或简历已变化，未保存材料；请重新准备对照');
-    let templateSha = context.resume.fileSha;
-    if (parentId) {
-      const parent = this.generatedResumes(owner, id).find(row => row.id === parentId);
-      if (!parent || parent.stale) fail(409, '编辑来源已变化，未保存材料');
-      templateSha = this.file(owner, parent.docxId).sha256;
-    }
-    const validation = result.validation;
-    if (
-      !validation?.passed ||
-      validation.pages !== 1 ||
-      validation.templateSha256 !== templateSha ||
-      validation.pdfSha256 !== hash(result.pdf) ||
-      validation.docxSha256 !== hash(result.docx)
-    )
-      fail(422, '生成文件校验无效');
-    const existing = this.db
-      .prepare('SELECT id FROM generated_resumes WHERE user_id=? AND job_id=? AND fingerprint=?')
-      .get(owner, id, fingerprint);
-    if (existing) return this.generatedResumes(owner, id).find(row => row.id === existing.id);
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const name = `resume-${id.slice(0, 8)}-${randomUUID().slice(0, 8)}`;
-      const pdf = this.saveFile(owner, `${name}.pdf`, result.pdf),
-        docx = this.saveFile(owner, `${name}.docx`, result.docx);
-      const versionId = randomUUID(),
-        snapshot = { context, validation, review: result.review, ...(parentId ? { parentId } : {}) };
-      this.db
-        .prepare('INSERT INTO generated_resumes VALUES (?,?,?,?,?,?,?,?)')
-        .run(versionId, owner, id, fingerprint, pdf.id, docx.id, JSON.stringify(snapshot), this.now());
-      this.db.exec('COMMIT');
-      return this.generatedResumes(owner, id).find(row => row.id === versionId);
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
-  }
-  generationContextMatches(owner, id, context) {
-    try {
-      return (
-        context.hash === this.materialContext(owner, id, context.selectedResume ? context.resume?.fileId : null).hash
-      );
-    } catch {
-      return false;
-    }
-  }
-  materialContext(owner, id, resumeFileId = null) {
-    if (resumeFileId && this.fileOrigin(owner, resumeFileId).kind !== 'uploaded')
-      fail(409, '批量原稿必须选择本人上传原件，不能使用历史生成稿');
-    const job = this.job(owner, id),
-      resolved = this.resolveResume(owner, job);
-    if (resolved.selection.mode !== 'legacy' && resumeFileId && resumeFileId !== resolved.resume?.fileId)
-      fail(409, '所选原件与本岗评分基准不一致，请先保存单岗覆盖');
-    const resume =
-      resolved.selection.mode === 'legacy' && resumeFileId
-        ? this.parsedResume(owner, textField(resumeFileId, 36, true))
-        : resolved.resume;
-    const source = {
-      job: { id: job.id, company: job.company, title: job.title, location: job.location, url: job.url, jd: job.jd },
-      resume: resume
-        ? { fileId: resume.fileId, name: resume.name, fileSha: resume.fileSha, textHash: resume.textHash }
-        : null
-    };
-    if (resumeFileId) source.selectedResume = true;
-    if (resolved.selection.mode !== 'legacy') source.resumeSelection = resolved.selection;
-    return { ...source, hash: hash(JSON.stringify(source)), ready: Boolean(resume && job.jd.trim()) };
-  }
   application(owner, id, links = this.schoolLinks(owner)) {
-    const context = this.materialContext(owner, id);
+    const stored = this.job(owner, id),
+      job = {
+        id: stored.id,
+        company: stored.company,
+        title: stored.title,
+        location: stored.location,
+        url: stored.url,
+        jd: stored.jd
+      };
     const requirement = schoolRequirement(
       links.filter(link => link.jobId === id).map(link => link.row),
-      context.job
+      job
     );
     const channel =
       this.db.prepare('SELECT channel FROM application_plans WHERE user_id=? AND job_id=?').get(owner, id)?.channel ??
       ({ both: 'both', portal_only: 'school-only' }[requirement.kind] || 'unknown');
-    const versions = this.db
-      .prepare(
-        'SELECT id,snapshot,created FROM materials WHERE user_id=? AND job_id=? ORDER BY created DESC,rowid DESC'
-      )
-      .all(owner, id)
-      .map(row => {
-        const snapshot = JSON.parse(row.snapshot);
-        return {
-          id: row.id,
-          created: row.created,
-          snapshot,
-          stale: !this.generationContextMatches(owner, id, snapshot.context)
-        };
-      });
+    // Resume names of material versions reviewed in-app before 4.0; read only.
+    const materialNames = new Map(
+      this.db
+        .prepare('SELECT id,snapshot FROM materials WHERE user_id=? AND job_id=?')
+        .all(owner, id)
+        .map(row => {
+          const snapshot = JSON.parse(row.snapshot);
+          return [row.id, { resume: snapshot.resume?.name || '', cover: snapshot.cover?.name || '' }];
+        })
+    );
     const corrections = this.db
       .prepare(
         'SELECT id,submission_id submissionId,revision,request_id requestId,before_snapshot,after_snapshot,reason,actor,created FROM submission_corrections WHERE user_id=? AND job_id=? ORDER BY revision'
@@ -2010,9 +1937,25 @@ export class WorkspaceStore {
       .all(owner, id)
       .map(row => {
         const history = corrections.filter(correction => correction.submissionId === row.id);
-        return { ...row, source: 'manual-confirmation', revision: history.at(-1)?.revision ?? 0, corrections: history };
+        const names = materialNames.get(row.materialId);
+        return {
+          ...row,
+          source: 'manual-confirmation',
+          resumeName: names?.resume || '',
+          coverName: names?.cover || '',
+          revision: history.at(-1)?.revision ?? 0,
+          corrections: history
+        };
       });
-    submissions.push(...this.confirmations(owner, id).map(row => ({ ...row, materialId: null })));
+    for (const row of this.confirmations(owner, id)) {
+      const names = materialNames.get(row.linkedMaterialId);
+      submissions.push({
+        ...row,
+        materialId: null,
+        resumeName: row.resumeName || names?.resume || '',
+        coverName: row.coverName || names?.cover || ''
+      });
+    }
     const observations = this.db
       .prepare(
         'SELECT school_id schoolId,submission_id submissionId,first_observed firstObserved,last_observed lastObserved,snapshot,evidence,last_evidence lastEvidence FROM portal_submission_observations WHERE user_id=? AND job_id=?'
@@ -2033,11 +1976,10 @@ export class WorkspaceStore {
     const complete =
       required.length > 0 && required.every(value => submissions.some(record => record.channel === value));
     return {
-      context,
+      job,
       channel,
       requirement,
       channelProgress: channelProgress(channel, submissions),
-      versions,
       submissions,
       withdrawn: this.confirmations(owner, id, true).filter(row => row.withdrawn),
       required,
@@ -2051,147 +1993,8 @@ export class WorkspaceStore {
             ? '已记录提交'
             : submissions.length
               ? '还有渠道待处理'
-              : versions.some(version => !version.stale)
-                ? '材料已审阅，待本人提交'
-                : versions.length
-                  ? '材料需重新审阅'
-                  : '待准备材料'
+              : '尚未投递'
     };
-  }
-  preparation(owner, id) {
-    const app = this.application(owner, id);
-    const school = this.schoolContext(owner, id);
-    const basis = hash(
-      JSON.stringify({
-        context: app.context.hash,
-        channel: app.channel,
-        school,
-        materials: app.versions.map(v => v.id)
-      })
-    );
-    const row = this.db
-      .prepare('SELECT revision,notes,basis,reviewed,updated FROM application_preparation WHERE user_id=? AND job_id=?')
-      .get(owner, id);
-    return {
-      revision: row?.revision ?? 0,
-      notes: row?.notes ?? '',
-      basis,
-      reviewed: Boolean(row?.reviewed && row.basis === basis),
-      stale: Boolean(row && row.basis !== basis),
-      updated: row?.updated ?? null
-    };
-  }
-  savePreparation(owner, id, input) {
-    const current = this.preparation(owner, id);
-    if (input.revision !== current.revision || input.basis !== current.basis)
-      fail(409, '申请准备或依据已变化；输入保留，请刷新核对后再保存');
-    const notes = textField(input.notes, 12000);
-    if (typeof input.reviewed !== 'boolean') fail(400, '请核对准备状态');
-    this.db
-      .prepare(
-        'INSERT INTO application_preparation VALUES (?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET revision=excluded.revision,notes=excluded.notes,basis=excluded.basis,reviewed=excluded.reviewed,updated=excluded.updated'
-      )
-      .run(id, owner, current.revision + 1, notes, current.basis, Number(input.reviewed), this.now());
-    return this.preparation(owner, id);
-  }
-  questionDraft(owner, id) {
-    const basis = this.preparation(owner, id).basis;
-    const row = this.db
-      .prepare('SELECT revision,basis,snapshot,updated FROM question_drafts WHERE user_id=? AND job_id=?')
-      .get(owner, id);
-    return {
-      history: this.db
-        .prepare(
-          'SELECT revision,updated,archived FROM question_history WHERE user_id=? AND job_id=? ORDER BY revision DESC'
-        )
-        .all(owner, id),
-      revision: row?.revision ?? 0,
-      basis,
-      stale: Boolean(row && row.basis !== basis),
-      updated: row?.updated ?? null,
-      draft: row ? JSON.parse(row.snapshot) : null
-    };
-  }
-  questionHistory(owner, id, revision) {
-    this.job(owner, id);
-    const row = this.db
-      .prepare(
-        'SELECT revision,basis,snapshot,updated,archived FROM question_history WHERE user_id=? AND job_id=? AND revision=?'
-      )
-      .get(owner, id, revision);
-    if (!row) fail(404, '未找到该问题历史');
-    return { ...row, draft: JSON.parse(row.snapshot), snapshot: undefined };
-  }
-  saveQuestionDraft(owner, id, input) {
-    const current = this.questionDraft(owner, id);
-    if (input.revision !== current.revision || input.basis !== current.basis)
-      fail(409, '逐题草稿或依据已变化，请刷新核对；旧答案未改');
-    if (current.stale && input.reconfirmed !== true) fail(409, '岗位或简历等依据已变化，请重新核对答案');
-    const value = input.draft;
-    if (
-      !value ||
-      JSON.stringify(value).length > 60000 ||
-      !Array.isArray(value.answers) ||
-      !Array.isArray(value.form?.questions) ||
-      value.answers.length !== value.form.questions.length ||
-      value.answers.length > 400
-    )
-      fail(400, '逐题草稿大小或格式不正确');
-    const text = (v, n) => textField(v, n);
-    const source = text(value.form.source, 500);
-    if (!/^https:\/\/boards-api\.greenhouse\.io\/v1\/boards\/[a-z0-9_-]+\/jobs\/\d+\?questions=true$/i.test(source))
-      fail(400, '问题来源不正确');
-    const form = {
-      title: text(value.form.title, 10000),
-      source,
-      checkedAt: text(value.form.checkedAt, 100),
-      notice: text(value.form.notice, 2000),
-      warnings: [],
-      questions: value.form.questions.map(q => {
-        if (!q || typeof q.required !== 'boolean' || !Array.isArray(q.fields) || q.fields.length > 20)
-          fail(400, '问题格式不正确');
-        return {
-          section: text(q.section ?? '申请问题', 100),
-          label: text(q.label, 10000),
-          required: q.required,
-          fields: q.fields.map(f => {
-            if (!f || !Array.isArray(f.options) || f.options.length > 200) fail(400, '选项格式不正确');
-            return { type: text(f.type, 100), options: f.options.map(v => text(v, 10000)) };
-          })
-        };
-      })
-    };
-    if (!Array.isArray(value.form.warnings) || value.form.warnings.length > 20) fail(400, '来源提示不正确');
-    form.warnings = value.form.warnings.map(v => text(v, 2000));
-    const answers = value.answers.map(a => {
-      if (!a || typeof a.selected !== 'boolean') fail(400, '答案选择不正确');
-      return { selected: a.selected, answer: text(a.answer, 4000) };
-    });
-    const changed =
-      current.draft &&
-      (current.draft.form.source !== form.source ||
-        JSON.stringify(current.draft.form.questions) !== JSON.stringify(form.questions));
-    if (changed && input.replaceConfirmed !== true) fail(409, '官网问题已变化，请查看对照并确认启用新版本');
-    if (changed && answers.some(a => a.selected || a.answer)) fail(400, '新问题版本须从空白答案开始，不自动迁移旧答案');
-    this.db.exec('BEGIN');
-    try {
-      if (changed)
-        this.db
-          .prepare(
-            'INSERT INTO question_history SELECT job_id,user_id,revision,basis,snapshot,updated,? FROM question_drafts WHERE user_id=? AND job_id=?'
-          )
-          .run(this.now(), owner, id);
-      this.db
-        .prepare(
-          'INSERT INTO question_drafts VALUES (?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET revision=excluded.revision,basis=excluded.basis,snapshot=excluded.snapshot,updated=excluded.updated'
-        )
-        .run(id, owner, current.revision + 1, current.basis, JSON.stringify({ form, answers }), this.now());
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
-    return this.questionDraft(owner, id);
   }
   adminIds() {
     return this.db
@@ -2231,78 +2034,6 @@ export class WorkspaceStore {
       .run(id, owner, input.channel);
     return this.application(owner, id);
   }
-  markPdfViewed(owner, fileId, pages, sessionKey) {
-    if (this.file(owner, fileId).format !== 'pdf' || !Number.isInteger(pages) || pages < 1 || pages > 10)
-      fail(422, 'PDF 预览结果无效');
-    this.db
-      .prepare(
-        'INSERT INTO pdf_reviews VALUES (?,?,?,?,?) ON CONFLICT(file_id) DO UPDATE SET pages=excluded.pages,session_key=excluded.session_key,viewed=excluded.viewed'
-      )
-      .run(fileId, owner, pages, hash(sessionKey), this.now());
-  }
-  reviewMaterial(owner, id, input, sessionKey) {
-    const generatedSource = this.generatedResumes(owner, id).find(row => row.pdfId === input.resumeFileId);
-    const context = this.materialContext(
-      owner,
-      id,
-      generatedSource?.snapshot.context.selectedResume ? generatedSource.snapshot.context.resume.fileId : null
-    );
-    if (!context.ready) fail(409, '请先保存完整 JD 并启用自己的简历');
-    if (input.confirmed !== true || input.contextHash !== context.hash)
-      fail(409, '岗位或简历已变化，请刷新材料区并重新审阅');
-    const read = (fileId, onePage) => {
-      const file = this.file(owner, textField(fileId, 36, true));
-      const kind = this.fileKind(owner, file.id);
-      if (kind.kindConflict || kind.kind === (onePage ? 'cover' : 'resume'))
-        fail(409, '文件用途与所选材料不一致，请选择对应的简历或求职信');
-      const review = this.db.prepare('SELECT * FROM pdf_reviews WHERE user_id=? AND file_id=?').get(owner, file.id);
-      if (
-        file.format !== 'pdf' ||
-        !review ||
-        review.session_key !== hash(sessionKey) ||
-        this.now() - review.viewed > 15 * 60000 ||
-        review.viewed > this.now()
-      )
-        fail(409, '请在当前会话重新预览所选 PDF（预览有效期 15 分钟）');
-      if (onePage && review.pages !== 1) fail(422, '简历必须保持一页；请修改原稿后重新上传 PDF');
-      return { id: file.id, name: file.name, sha256: file.sha256, pages: review.pages };
-    };
-    const resume = read(input.resumeFileId, true),
-      cover = input.coverFileId ? read(input.coverFileId, false) : null;
-    const generatedOwner = this.db
-      .prepare('SELECT job_id FROM generated_resumes WHERE user_id=? AND pdf_id=?')
-      .get(owner, resume.id);
-    if (generatedOwner && generatedOwner.job_id !== id) fail(409, '这份生成稿属于其他职位，请为当前职位重新生成');
-    const generated = this.generatedResumes(owner, id).find(row => row.pdfId === resume.id);
-    if (generated?.stale) fail(409, '这份生成稿的简历或 JD 已变化，请重新生成；旧提交记录仍保留');
-    const snapshot = { context, resume, cover, ...(generated ? { generation: generated } : {}) },
-      fingerprint = hash(JSON.stringify(snapshot));
-    const existing = this.db
-      .prepare('SELECT id FROM materials WHERE user_id=? AND job_id=? AND fingerprint=?')
-      .get(owner, id, fingerprint);
-    if (!existing) {
-      if (this.db.prepare('SELECT count(*) n FROM materials WHERE user_id=? AND job_id=?').get(owner, id).n >= 50)
-        fail(409, '每个岗位最多保存 50 个材料版本');
-      this.db
-        .prepare('INSERT INTO materials VALUES (?,?,?,?,?,?)')
-        .run(randomUUID(), owner, id, fingerprint, JSON.stringify(snapshot), this.now());
-    }
-    return this.application(owner, id);
-  }
-  linkConfirmationMaterial(owner, id, confirmationId, input) {
-    const materialId = input?.materialId === null ? null : textField(input?.materialId, 36, true);
-    const record = this.confirmations(owner, id).find(row => row.id === confirmationId);
-    if (!record) fail(404, '提交记录不存在或已撤回');
-    if (
-      materialId &&
-      !this.db.prepare('SELECT 1 FROM materials WHERE user_id=? AND job_id=? AND id=?').get(owner, id, materialId)
-    )
-      fail(400, '请选择本岗位已审阅的材料版本');
-    this.db
-      .prepare('UPDATE submission_confirmations SET material_id=? WHERE user_id=? AND job_id=? AND id=?')
-      .run(materialId, owner, id, confirmationId);
-    return this.application(owner, id);
-  }
   confirmations(owner, id, includeWithdrawn = false) {
     const changes = this.db
       .prepare(
@@ -2311,7 +2042,7 @@ export class WorkspaceStore {
       .all(owner, id);
     return this.db
       .prepare(
-        'SELECT id,channel,submitted_date date,receipt,source,created,withdrawn,revision,timezone_offset timezoneOffset,material_id linkedMaterialId FROM submission_confirmations WHERE user_id=? AND job_id=? ORDER BY created'
+        'SELECT id,channel,submitted_date date,receipt,resume_name resumeName,cover_name coverName,source,created,withdrawn,revision,timezone_offset timezoneOffset,material_id linkedMaterialId FROM submission_confirmations WHERE user_id=? AND job_id=? ORDER BY created'
       )
       .all(owner, id)
       .filter(row => includeWithdrawn || !row.withdrawn)
@@ -2346,7 +2077,7 @@ export class WorkspaceStore {
     this.job(owner, jobId);
     let record = this.db
       .prepare(
-        'SELECT id,channel,submitted_date date,receipt,source,withdrawn,revision,timezone_offset timezoneOffset,school_snapshot FROM submission_confirmations WHERE user_id=? AND job_id=? AND id=?'
+        'SELECT id,channel,submitted_date date,receipt,resume_name resumeName,cover_name coverName,source,withdrawn,revision,timezone_offset timezoneOffset,school_snapshot FROM submission_confirmations WHERE user_id=? AND job_id=? AND id=?'
       )
       .get(owner, jobId, id);
     if (!record) fail(404, '未找到本人提交确认');
@@ -2367,7 +2098,7 @@ export class WorkspaceStore {
     try {
       record = this.db
         .prepare(
-          'SELECT id,channel,submitted_date date,receipt,source,withdrawn,revision,timezone_offset timezoneOffset,school_snapshot FROM submission_confirmations WHERE user_id=? AND job_id=? AND id=?'
+          'SELECT id,channel,submitted_date date,receipt,resume_name resumeName,cover_name coverName,source,withdrawn,revision,timezone_offset timezoneOffset,school_snapshot FROM submission_confirmations WHERE user_id=? AND job_id=? AND id=?'
         )
         .get(owner, jobId, id);
       if (!record) fail(404, '未找到本人提交确认');
@@ -2390,6 +2121,8 @@ export class WorkspaceStore {
             ? ''
             : submissionDate(input.date, this.now(), input.timezoneOffset);
         after.receipt = textField(input.receipt ?? '', 500);
+        if (input.resumeName !== undefined) after.resumeName = textField(input.resumeName, 200);
+        if (input.coverName !== undefined) after.coverName = textField(input.coverName, 200);
         after.timezoneOffset = input.timezoneOffset ?? null;
         if (input.action === 'restore') {
           if (this.application(owner, jobId).submissions.some(row => row.channel === record.channel))
@@ -2400,7 +2133,13 @@ export class WorkspaceStore {
               fail(409, '当前 School ID 与原确认不同，不能把旧提交恢复到其他学校职位');
           }
           after.withdrawn = 0;
-        } else if (after.date === record.date && after.receipt === record.receipt) fail(400, '内容没有变化');
+        } else if (
+          after.date === record.date &&
+          after.receipt === record.receipt &&
+          after.resumeName === record.resumeName &&
+          after.coverName === record.coverName
+        )
+          fail(400, '内容没有变化');
       }
       const actor = this.db.prepare('SELECT username FROM users WHERE id=?').get(owner).username;
       this.db
@@ -2422,9 +2161,19 @@ export class WorkspaceStore {
         );
       this.db
         .prepare(
-          'UPDATE submission_confirmations SET submitted_date=?,receipt=?,withdrawn=?,revision=?,timezone_offset=? WHERE user_id=? AND id=?'
+          'UPDATE submission_confirmations SET submitted_date=?,receipt=?,resume_name=?,cover_name=?,withdrawn=?,revision=?,timezone_offset=? WHERE user_id=? AND id=?'
         )
-        .run(after.date, after.receipt, after.withdrawn, after.revision, after.timezoneOffset, owner, id);
+        .run(
+          after.date,
+          after.receipt,
+          after.resumeName,
+          after.coverName,
+          after.withdrawn,
+          after.revision,
+          after.timezoneOffset,
+          owner,
+          id
+        );
       this.db.exec('COMMIT');
     } catch (error) {
       this.db.exec('ROLLBACK');
@@ -2439,6 +2188,8 @@ export class WorkspaceStore {
     if (!SUBMISSION_CHANNELS.includes(input.channel)) fail(400, '提交渠道不正确');
     const date = submissionDate(input.date, this.now(), input.timezoneOffset),
       receipt = textField(input.receipt ?? '', 500),
+      resumeName = textField(input.resumeName ?? '', 200),
+      coverName = textField(input.coverName ?? '', 200),
       requestId = requestIdentifier(input.requestId);
     const fingerprint = hash(
       JSON.stringify({
@@ -2446,6 +2197,8 @@ export class WorkspaceStore {
         channel: input.channel,
         date,
         receipt,
+        resumeName,
+        coverName,
         source: input.source,
         schoolRevision: input.schoolRevision ?? null,
         timezoneOffset: input.timezoneOffset ?? null
@@ -2478,7 +2231,7 @@ export class WorkspaceStore {
       }
       this.db
         .prepare(
-          'INSERT INTO submission_confirmations (id,user_id,job_id,channel,submitted_date,receipt,source,school_snapshot,created,request_id,request_hash,timezone_offset) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)'
+          'INSERT INTO submission_confirmations (id,user_id,job_id,channel,submitted_date,receipt,resume_name,cover_name,source,school_snapshot,created,request_id,request_hash,timezone_offset) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
         )
         .run(
           randomUUID(),
@@ -2487,6 +2240,8 @@ export class WorkspaceStore {
           input.channel,
           date,
           receipt,
+          resumeName,
+          coverName,
           'manual-confirmation',
           school ? JSON.stringify(school) : null,
           this.now(),
@@ -2500,169 +2255,6 @@ export class WorkspaceStore {
       throw error;
     }
     this.tracking.captureFacts(owner, id);
-    return this.application(owner, id);
-  }
-  recordSubmission(owner, id, input) {
-    this.job(owner, id);
-    const materialId = textField(input.materialId, 36, true),
-      date = submissionDate(input.date, this.now()),
-      receipt = textField(input.receipt ?? '', 500);
-    if (!SUBMISSION_CHANNELS.includes(input.channel)) fail(400, '提交渠道不正确');
-    if (input.confirmed !== true || input.attachmentsComplete !== true)
-      fail(400, '请确认本人已实际提交且要求的附件齐全');
-    const requestId = input.requestId === undefined ? null : requestIdentifier(input.requestId);
-    const fingerprint = hash(
-      JSON.stringify({
-        channel: input.channel,
-        materialId,
-        date,
-        receipt,
-        ...(input.channel === 'school' && input.schoolRevision !== undefined
-          ? { schoolRevision: input.schoolRevision }
-          : {})
-      })
-    );
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const application = this.application(owner, id);
-      const retry =
-        requestId &&
-        this.db
-          .prepare('SELECT job_id,request_hash FROM submissions WHERE user_id=? AND request_id=?')
-          .get(owner, requestId);
-      if (retry) {
-        if (retry.job_id !== id || retry.request_hash !== fingerprint)
-          fail(409, '此操作已用于另一份提交内容，请刷新后重试');
-        this.db.exec('COMMIT');
-        return application;
-      }
-      const existing = application.submissions.find(record => record.channel === input.channel);
-      if (existing) {
-        if (
-          !requestId &&
-          existing.materialId === materialId &&
-          existing.date === date &&
-          existing.receipt === receipt
-        ) {
-          this.db.exec('COMMIT');
-          return application;
-        }
-        fail(409, '此渠道已有提交记录；请使用更正入口，不覆盖历史');
-      }
-      if (
-        !requestId &&
-        application.submissions.some(
-          record =>
-            record.materialId === materialId &&
-            record.corrections.some(
-              correction =>
-                correction.before.channel === input.channel &&
-                correction.before.date === date &&
-                correction.before.receipt === receipt
-            )
-        )
-      )
-        fail(409, '此旧请求对应的记录已更正，请刷新后重新确认当前提交');
-      if (input.channel === 'school') this.checkSchoolRevision(owner, id, input.schoolRevision);
-      if (!application.required.includes(input.channel)) fail(409, '请先确认此岗位需要的申请渠道');
-      const version = application.versions.find(version => version.id === materialId);
-      if (!version) fail(404, '未找到此岗位的材料版本');
-      if (version.stale && input.staleAcknowledged !== true)
-        fail(409, '材料依据已变化；记录历史提交需明确确认当时使用的旧版本');
-      this.db
-        .prepare(
-          'INSERT INTO submissions(id,user_id,job_id,channel,material_id,submitted_date,receipt,created,request_id,request_hash) VALUES (?,?,?,?,?,?,?,?,?,?)'
-        )
-        .run(
-          randomUUID(),
-          owner,
-          id,
-          input.channel,
-          materialId,
-          date,
-          receipt,
-          this.now(),
-          requestId,
-          requestId ? fingerprint : null
-        );
-      this.captureSchoolSubmission(owner, id, 'submission');
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
-    this.tracking.captureFacts(owner, id);
-    return this.application(owner, id);
-  }
-  correctSubmission(owner, id, submissionId, input) {
-    this.job(owner, id);
-    if (
-      !this.db.prepare('SELECT id FROM submissions WHERE user_id=? AND job_id=? AND id=?').get(owner, id, submissionId)
-    )
-      fail(404, '未找到此岗位的提交记录');
-    const date = submissionDate(input.date, this.now()),
-      receipt = textField(input.receipt ?? '', 500),
-      reason = textField(input.reason, 500, true),
-      requestId = requestIdentifier(input.requestId);
-    if (!SUBMISSION_CHANNELS.includes(input.channel)) fail(400, '提交渠道不正确');
-    if (!Number.isSafeInteger(input.revision) || input.revision < 0) fail(400, '记录版本不正确，请刷新后重试');
-    const after = { channel: input.channel, date, receipt };
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const application = this.application(owner, id),
-        record = application.submissions.find(record => record.id === submissionId);
-      const retry = this.db
-        .prepare(
-          'SELECT submission_id,revision,after_snapshot,reason FROM submission_corrections WHERE user_id=? AND request_id=?'
-        )
-        .get(owner, requestId);
-      if (retry) {
-        if (
-          retry.submission_id !== submissionId ||
-          retry.revision !== input.revision + 1 ||
-          retry.after_snapshot !== JSON.stringify(after) ||
-          retry.reason !== reason
-        )
-          fail(409, '此操作已用于另一份更正内容，请刷新后重试');
-        this.db.exec('COMMIT');
-        return application;
-      }
-      if (record.revision !== input.revision) fail(409, '这条记录已更正，请刷新后核对最新内容');
-      if (
-        after.channel === 'school' &&
-        !this.schoolSubmissionSources(owner).some(source => source.submissionId === submissionId)
-      )
-        this.checkSchoolRevision(owner, id, input.schoolRevision);
-      if (!application.required.includes(after.channel)) fail(409, '请先确认此岗位需要的申请渠道');
-      if (application.submissions.some(other => other.id !== submissionId && other.channel === after.channel))
-        fail(409, '目标渠道已有提交记录，不能覆盖或合并；请核对两条记录');
-      const before = { channel: record.channel, date: record.date, receipt: record.receipt };
-      if (JSON.stringify(before) === JSON.stringify(after)) fail(400, '内容没有变化，无需保存更正');
-      const actor = this.db.prepare('SELECT username FROM users WHERE id=?').get(owner).username;
-      this.db
-        .prepare('INSERT INTO submission_corrections VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-        .run(
-          randomUUID(),
-          owner,
-          id,
-          submissionId,
-          record.revision + 1,
-          requestId,
-          JSON.stringify(before),
-          JSON.stringify(after),
-          reason,
-          actor,
-          this.now()
-        );
-      this.db
-        .prepare('UPDATE submissions SET channel=?,submitted_date=?,receipt=? WHERE user_id=? AND job_id=? AND id=?')
-        .run(after.channel, after.date, after.receipt, owner, id, submissionId);
-      this.captureSchoolSubmission(owner, id, 'channel-correction');
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
     return this.application(owner, id);
   }
   get tracking() {
@@ -2688,18 +2280,9 @@ export class WorkspaceStore {
                 channelProgress: app.channelProgress,
                 schoolContext: this.schoolContext(owner, job.id, links),
                 submissions: app.submissions,
-                // Resume file names of the material versions that were actually submitted.
-                resumes: [
-                  ...new Set(
-                    app.submissions
-                      .filter(s => !s.withdrawn)
-                      .map(
-                        s =>
-                          app.versions.find(v => v.id === (s.materialId || s.linkedMaterialId))?.snapshot.resume?.name
-                      )
-                      .filter(Boolean)
-                  )
-                ]
+                // File names of the resumes / cover letters actually sent.
+                resumes: [...new Set(app.submissions.map(s => s.resumeName).filter(Boolean))],
+                covers: [...new Set(app.submissions.map(s => s.coverName).filter(Boolean))]
               }
             ]
           : [];
