@@ -50,6 +50,7 @@ const assets = new Map([
   ['/src/duration-facts.mjs', ['../../src/duration-facts.mjs', 'text/javascript']],
   ['/requirements.js', ['requirements.js', 'text/javascript']],
   ['/onboarding.js', ['onboarding.js', 'text/javascript']],
+  ['/jd-text.js', ['jd-text.js', 'text/javascript']],
   ['/opportunity-view.js', ['opportunity-view.js', 'text/javascript']],
   ['/refresh-controller.js', ['refresh-controller.js', 'text/javascript']],
   ['/src/resume-track.mjs', ['../../src/resume-track.mjs', 'text/javascript']],
@@ -660,6 +661,15 @@ export function workspaceServer({
           return json(res, 200, store.questionHistory(owner, questionHistory[1], Number(questionHistory[2])));
         if (path === '/api/withdrawn-applications' && req.method === 'GET')
           return json(res, 200, store.withdrawnApplications(owner));
+        const confirmationMaterial = path.match(
+          /^\/api\/jobs\/([a-f0-9-]{36})\/submission-confirmations\/([a-f0-9-]{36})\/material$/
+        );
+        if (confirmationMaterial && req.method === 'PUT')
+          return json(
+            res,
+            200,
+            store.linkConfirmationMaterial(owner, confirmationMaterial[1], confirmationMaterial[2], await input())
+          );
         const confirmationChange = path.match(
           /^\/api\/jobs\/([a-f0-9-]{36})\/submission-confirmations\/([a-f0-9-]{36})\/changes$/
         );

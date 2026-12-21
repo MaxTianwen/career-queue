@@ -1102,15 +1102,43 @@ export function applicationWorkspace({
       ? '历史预览完成；不作为新材料的审阅确认。'
       : '预览完成；请关闭预览后核对并勾选确认。';
   }
+  // Link a submission recorded after the fact to the reviewed material version actually used.
+  function linkMaterial(record) {
+    const row = document.createElement('div'),
+      select = document.createElement('select'),
+      save = el('button', '补关联材料');
+    row.className = 'actions';
+    select.setAttribute('aria-label', '实际使用的材料版本');
+    select.append(new Option('不关联', ''));
+    for (const [index, version] of state.versions.entries())
+      select.append(new Option(`版本 ${state.versions.length - index} · ${version.snapshot.resume.name}`, version.id));
+    select.value = record.linkedMaterialId || '';
+    save.type = 'button';
+    save.addEventListener('click', () =>
+      action('#application-status', async () => {
+        await api(`/api/jobs/${jobId}/submission-confirmations/${record.id}/material`, {
+          method: 'PUT',
+          value: { materialId: select.value || null }
+        });
+        await refresh();
+        $('#application-status').textContent = select.value ? '已关联材料版本。' : '已取消关联。';
+      })
+    );
+    row.append(select, save);
+    return row;
+  }
   function drawHistory() {
     $('#material-history').replaceChildren();
-    for (const record of state.submissions.filter(row => !row.materialId))
+    for (const record of state.submissions.filter(row => !row.materialId)) {
+      const linked = state.versions.find(version => version.id === record.linkedMaterialId);
       $('#material-history').append(
         el(
           'p',
-          `${channels[record.channel]} · ${record.date || '提交日期未知'} · 来源：${record.source === 'school-portal' ? '学校 Portal 状态' : '本人提交确认'}${record.receipt ? ' · ' + record.receipt : ''}（未关联本机材料）`
+          `${channels[record.channel]} · ${record.date || '提交日期未知'} · 来源：${record.source === 'school-portal' ? '学校 Portal 状态' : '本人提交确认'}${record.receipt ? ' · ' + record.receipt : ''}（${linked ? '关联材料：' + linked.snapshot.resume.name : '未关联本机材料'}）`
         )
       );
+      if (state.versions.length) $('#material-history').append(linkMaterial(record));
+    }
     for (const [index, version] of state.versions.entries()) {
       const section = document.createElement('details');
       section.append(

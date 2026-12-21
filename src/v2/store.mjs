@@ -180,7 +180,9 @@ export class WorkspaceStore {
     for (const [name, type] of [
       ['withdrawn', 'INTEGER NOT NULL DEFAULT 0'],
       ['revision', 'INTEGER NOT NULL DEFAULT 0'],
-      ['timezone_offset', 'INTEGER']
+      ['timezone_offset', 'INTEGER'],
+      // Optional: the reviewed material version used for a submission recorded after the fact.
+      ['material_id', 'TEXT']
     ]) {
       if (!confirmationColumns.some(column => column.name === name))
         this.db.exec(`ALTER TABLE submission_confirmations ADD COLUMN ${name} ${type}`);
@@ -2277,6 +2279,20 @@ export class WorkspaceStore {
     }
     return this.application(owner, id);
   }
+  linkConfirmationMaterial(owner, id, confirmationId, input) {
+    const materialId = input?.materialId === null ? null : textField(input?.materialId, 36, true);
+    const record = this.confirmations(owner, id).find(row => row.id === confirmationId);
+    if (!record) fail(404, '提交记录不存在或已撤回');
+    if (
+      materialId &&
+      !this.db.prepare('SELECT 1 FROM materials WHERE user_id=? AND job_id=? AND id=?').get(owner, id, materialId)
+    )
+      fail(400, '请选择本岗位已审阅的材料版本');
+    this.db
+      .prepare('UPDATE submission_confirmations SET material_id=? WHERE user_id=? AND job_id=? AND id=?')
+      .run(materialId, owner, id, confirmationId);
+    return this.application(owner, id);
+  }
   confirmations(owner, id, includeWithdrawn = false) {
     const changes = this.db
       .prepare(
@@ -2285,7 +2301,7 @@ export class WorkspaceStore {
       .all(owner, id);
     return this.db
       .prepare(
-        'SELECT id,channel,submitted_date date,receipt,source,created,withdrawn,revision,timezone_offset timezoneOffset FROM submission_confirmations WHERE user_id=? AND job_id=? ORDER BY created'
+        'SELECT id,channel,submitted_date date,receipt,source,created,withdrawn,revision,timezone_offset timezoneOffset,material_id linkedMaterialId FROM submission_confirmations WHERE user_id=? AND job_id=? ORDER BY created'
       )
       .all(owner, id)
       .filter(row => includeWithdrawn || !row.withdrawn)
@@ -2667,7 +2683,10 @@ export class WorkspaceStore {
                   ...new Set(
                     app.submissions
                       .filter(s => !s.withdrawn)
-                      .map(s => app.versions.find(v => v.id === s.materialId)?.snapshot.resume?.name)
+                      .map(
+                        s =>
+                          app.versions.find(v => v.id === (s.materialId || s.linkedMaterialId))?.snapshot.resume?.name
+                      )
                       .filter(Boolean)
                   )
                 ]
