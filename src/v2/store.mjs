@@ -2655,7 +2655,16 @@ export class WorkspaceStore {
                 requirement: app.requirement,
                 channelProgress: app.channelProgress,
                 schoolContext: this.schoolContext(owner, job.id, links),
-                submissions: app.submissions
+                submissions: app.submissions,
+                // Resume file names of the material versions that were actually submitted.
+                resumes: [
+                  ...new Set(
+                    app.submissions
+                      .filter(s => !s.withdrawn)
+                      .map(s => app.versions.find(v => v.id === s.materialId)?.snapshot.resume?.name)
+                      .filter(Boolean)
+                  )
+                ]
               }
             ]
           : [];
