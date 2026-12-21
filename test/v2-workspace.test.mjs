@@ -13,20 +13,13 @@ import { scoreFor } from '../src/v2/resume.mjs';
 const password = 'Synthetic test password 2026!';
 const changedPassword = 'Another synthetic password 2026!';
 
-test('v2 scheduler requires independent credentials and admin settings; users can read only public status', async t => {
-  const secret = 'c'.repeat(64);
-  const f = await fixture(t, { automationToken: secret, online: async () => true, discover: async () => ({jobs:[],sources:[{id:'test',status:'complete'}],finishedAt:new Date().toISOString()}) });
+test('v2 discovery status needs a session and reports refresh runs only', async t => {
+  const f = await fixture(t, { discover: async () => ({jobs:[],sources:[{id:'test',status:'complete'}],finishedAt:new Date().toISOString()}) });
   const a = await f.account('alice');
   assert.equal((await f.call('/api/discovery/status')).status, 401);
-  assert.equal((await f.call('/api/discovery/status', {auth:a})).data.canManage, false);
-  assert.equal((await f.call('/api/discovery/settings', {method:'PUT',auth:a,value:{enabled:true}})).status,403);
-  const db = new WorkspaceStore(f.database);db.db.prepare("UPDATE users SET role='admin' WHERE id=?").run(a.id);db.close();
-  assert.equal((await f.call('/api/discovery/settings', {method:'PUT',auth:a,value:{enabled:true}})).status,200);
-  for (const headers of [{},{Authorization:'Bearer invalid'}]) assert.equal((await f.call('/api/discovery/tick',{method:'POST',value:{},headers})).status,403);
-  assert.equal((await f.call('/api/discovery/tick',{method:'POST',value:{},headers:{Authorization:`Bearer ${secret}`}})).status,200);
-  const status=await f.call('/api/discovery/status',{auth:a}); assert.equal(JSON.stringify(status.data).includes(secret),false);
-  await f.call('/api/discovery/settings',{method:'PUT',auth:a,value:{enabled:false}});
-  assert.equal((await f.call('/api/discovery/tick',{method:'POST',value:{},headers:{Authorization:`Bearer ${secret}`}})).data.skipped,true);
+  const status = (await f.call('/api/discovery/status', {auth:a})).data;
+  assert.deepEqual(Object.keys(status).sort(), ['broken', 'running', 'runs']);
+  for (const path of ['/api/discovery/tick', '/api/discovery/settings']) assert.equal((await f.call(path, {method:'POST',auth:a,value:{}})).status, 404);
 });
 
 test('v2 no-link school checks preserve independent school deadline and never fetch a missing URL', async t => {
@@ -1331,13 +1324,13 @@ test('portal submitted HTTP import groups channel records and removes pending sc
  assert.equal((await f.syncSchool(a,text)).data.submissions.existing,1);
 });
 
-test('opening refresh HTTP is asynchronous and coalesces accounts/tabs with daily disabled',async t=>{
+test('opening refresh HTTP is asynchronous and coalesces accounts/tabs',async t=>{
  let release,calls=0;const f=await fixture(t,{discover:()=>{calls++;return new Promise(resolve=>release=()=>resolve({jobs:[],sources:[{id:'synthetic',status:'complete'}],finishedAt:new Date().toISOString()}));}}),a=await f.account('open_a'),b=await f.account('open_b');
  const post=auth=>f.call('/api/recommendations/update',{method:'POST',auth,value:{trigger:'open'}});
  assert.equal((await post()).status,401);assert.equal((await f.call('/api/recommendations/update',{method:'POST',auth:a,value:{trigger:'scheduled'}})).status,400);
- const first=await post(a);assert.equal(first.status,202);assert.equal(first.data.refreshing,true);assert.equal((await post(b)).data.reused,true);assert.equal(calls,1);assert.equal((await f.call('/api/discovery/status',{auth:a})).data.enabled,false);assert.equal((await f.call('/api/recommendations',{auth:a})).status,200);
+ const first=await post(a);assert.equal(first.status,202);assert.equal(first.data.refreshing,true);assert.equal((await post(b)).data.reused,true);assert.equal(calls,1);assert.equal((await f.call('/api/recommendations',{auth:a})).status,200);
  release();for(let i=0;i<20;i++){const state=(await f.call('/api/discovery/status',{auth:a})).data;if(!state.running)break;await new Promise(r=>setTimeout(r,5));}
- assert.equal((await post(a)).data.reused,true);assert.equal(calls,1);assert.equal((await f.call('/api/discovery/status',{auth:a})).data.enabled,false);
+ assert.equal((await post(a)).data.reused,true);assert.equal(calls,1);
  const html=(await f.call('/')).text,code=(await f.call('/app.js')).text;assert.doesNotMatch(html,/id="discovery-toggle"|id="discovery-reload"/);assert.match(html,/id="refresh-status"/);assert.match(code,/updates.refresh\('open'\)/);assert.equal((await f.call('/refresh-controller.js')).status,200);
 });
 

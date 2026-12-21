@@ -210,7 +210,6 @@ test('the sync route is admin-only, explains missing settings and saves sync sta
   const server = await startWorkspace({
     port: 0,
     database,
-    online: async () => false,
     notionConfig: async () => config,
     notionFetch: fake.fetchImpl
   });
@@ -282,7 +281,6 @@ test("auto sync pushes administrators' records on a timer only when NOTION_AUTO_
   const server = await startWorkspace({
     port: 0,
     database,
-    online: async () => false,
     notionConfig: async () => config,
     notionFetch: fake.fetchImpl,
     notionInterval: 20

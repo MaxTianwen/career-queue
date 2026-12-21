@@ -28,7 +28,8 @@ test('a daily backup is made once, old automatic backups are pruned and manual o
   assert.equal(await autoBackup({ source: database, dir }), null, 'fresh backup is not repeated');
   await backupWorkspace(database, join(dir, 'manual-copy'));
   // Pretend later days by letting `now` run ahead of the manifests.
-  for (let day = 1; day <= 3; day++) assert.ok(await autoBackup({ source: database, dir, keep: 2, now: Date.now() + day * DAY + 1 }));
+  for (let day = 1; day <= 3; day++)
+    assert.ok(await autoBackup({ source: database, dir, keep: 2, now: Date.now() + day * DAY + 1 }));
   const backups = await listBackups(dir);
   assert.equal(backups.filter(b => b.auto).length, 2);
   assert.ok(backups.some(b => b.name === 'manual-copy'));
@@ -43,7 +44,7 @@ test('backup status is admin-only and reports the newest backup', async t => {
   store.db.prepare("UPDATE users SET role='member' WHERE username='memberqa'").run();
   store.close();
   await autoBackup({ source: database, dir });
-  const server = await startWorkspace({ port: 0, database, online: async () => false, backups: dir });
+  const server = await startWorkspace({ port: 0, database, backups: dir });
   t.after(async () => {
     server.closeAllConnections();
     await new Promise(r => server.close(r));

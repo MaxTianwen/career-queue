@@ -22,7 +22,7 @@ test('user HTTP refresh parses new and changed official fixtures through merge a
    const locations=revision===2&&id===900001?'This means the successful candidate is expected to report to Markham Elevation Centre (MEC) or Oshawa Elevation Centre (OEC) three times per week.':'';
    return new Response(JSON.stringify({id,first_published:'2026-10-01',title:raw.title,location:{name:raw.location},content:`<p>${mode}</p><p>${window}</p><p>${locations}</p><p>Develop Python software, maintain tests and collaborate with engineers. Computer science students are welcome.</p>`}),{headers:{'Content-Type':'application/json'}});
   })});
- const server=workspaceServer({legacyRegistration:true, /* Existing pre-email HTTP contract fixture. */database,now:()=>time,discover,online:async()=>true});
+ const server=workspaceServer({legacyRegistration:true, /* Existing pre-email HTTP contract fixture. */database,now:()=>time,discover});
  server.listen(0,'127.0.0.1');await once(server,'listening');
  t.after(async()=>{await new Promise(r=>server.close(r));store.close();});
  const origin=`http://127.0.0.1:${server.address().port}`;let auth={};
@@ -37,6 +37,6 @@ test('user HTTP refresh parses new and changed official fixtures through merge a
  const updated=jobs.find(j=>j.url.endsWith('/900001')),added=jobs.find(j=>j.url.endsWith('/900002')),unknown=jobs.find(j=>j.url.endsWith('/900003'));
  for(const j of [updated,added]){assert.equal(j.workMode,'hybrid');assert.deepEqual(j.durationInfo.windows[0].startOptions,['2027-06','2027-07']);assert.deepEqual(j.durationInfo.options,[16]);}
  assert.match(updated.location,/Markham/);assert.match(updated.location,/Oshawa/);assert.equal(unknown.workMode,'unknown');
- assert.deepEqual((await call('/api/applications')).body,[]);assert.deepEqual((await call('/api/jobs')).body,[]);assert.equal((await call('/api/discovery/status')).body.enabled,false);
+ assert.deepEqual((await call('/api/applications')).body,[]);assert.deepEqual((await call('/api/jobs')).body,[]);
  const second=new WorkspaceStore(database);try{assert.deepEqual(second.catalogue().jobs,jobs);}finally{second.close();}
 });

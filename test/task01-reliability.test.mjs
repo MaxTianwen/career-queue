@@ -41,7 +41,7 @@ test('HTTP and SQLite journey: replay, failed transaction retry, refresh, channe
  const database=resolve('output/test-runs',randomUUID(),'db.sqlite'),setup=new WorkspaceStore(database);
  const password='Synthetic reliability password!';await setup.createAdmin({username:'reliability',password});setup.close();
  let current=result([job(4)]),server,time=Date.now();
- async function start(){server=workspaceServer({legacyRegistration:true, /* Existing pre-email HTTP contract fixture. */database,now:()=>time,discover:async()=>current,online:async()=>true});server.listen(0,'127.0.0.1');await once(server,'listening');}
+ async function start(){server=workspaceServer({legacyRegistration:true, /* Existing pre-email HTTP contract fixture. */database,now:()=>time,discover:async()=>current});server.listen(0,'127.0.0.1');await once(server,'listening');}
  async function stop(){if(server?.listening)await new Promise(r=>server.close(r));}
  t.after(stop);await start();let auth={};
  async function call(path,value,method=value===undefined?'GET':'POST'){
@@ -83,7 +83,7 @@ test('HTTP and SQLite journey: replay, failed transaction retry, refresh, channe
  assert.deepEqual((await ok('/api/applications'))[0].submissions,protectedSubmissions);
  assert.equal((await ok(`/api/jobs/${draft.id}`)).notes,'Keep my own notes');
  assert.equal((await ok('/api/jobs')).length,1);
- assert.equal((await ok('/api/discovery/status')).enabled,false);
+
  await stop();await start();await login();
  assert.deepEqual(await ok('/api/school/opportunities',initial),first);
  assert.deepEqual((await ok('/api/applications'))[0].submissions,protectedSubmissions);

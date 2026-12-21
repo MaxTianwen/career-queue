@@ -20,9 +20,7 @@ import { availabilityGate } from './availability.mjs';
 import { workspaceId } from '../background-services.mjs';
 import { CatalogueRunner } from './discovery-runner.mjs';
 import { autoBackup, listBackups } from './auto-backup.mjs';
-import { networkAvailable } from '../automation.mjs';
 import { readGreenhouseForm } from './greenhouse-form.mjs';
-import { timingSafeEqual } from 'node:crypto';
 import { exportArchive, wordWorkUsage } from './data.mjs';
 import { applicationsWorkbook } from './xlsx.mjs';
 import { NotionApplications, syncApplications } from './notion-sync.mjs';
@@ -132,8 +130,6 @@ export function workspaceServer({
   workUsage = wordWorkUsage,
   availability,
   applicationForm = readGreenhouseForm,
-  automationToken = null,
-  online = networkAvailable,
   mailTransport = null,
   legacyRegistration = false,
   httpServer = null,
@@ -181,9 +177,7 @@ export function workspaceServer({
     const bridge = browserFillBridge(store);
     const gate = availabilityGate(store, availability);
     const runner = new CatalogueRunner(store, {
-      discover: discover === fetchCatalogue ? () => fetchCatalogue({ cachedJobs: store.catalogue().jobs }) : discover,
-      online,
-      configured: typeof automationToken === 'string' && /^[a-f0-9]{64}$/.test(automationToken)
+      discover: discover === fetchCatalogue ? () => fetchCatalogue({ cachedJobs: store.catalogue().jobs }) : discover
     });
     let parsing = false;
     let generating = false;
@@ -313,18 +307,6 @@ export function workspaceServer({
           if (previous) store.logout(previous);
           res.setHeader('Set-Cookie', cookie(account.token));
           return json(res, 200, { user: account.user, csrf: account.csrf, expires: account.expires });
-        }
-        if (path === '/api/discovery/tick' && req.method === 'POST') {
-          const supplied = req.headers.authorization?.replace(/^Bearer /, '') ?? '';
-          if (
-            !runner.configured ||
-            !/^[a-f0-9]{64}$/.test(supplied) ||
-            !timingSafeEqual(Buffer.from(supplied), Buffer.from(automationToken))
-          )
-            fail(403, '后台入口认证失败');
-          await jsonBody(req);
-          const result = await runner.start('scheduled');
-          return json(res, 200, { skipped: result.skipped, waiting: result.waiting, finishedAt: result.finishedAt });
         }
         if (bridgePath && req.method === 'POST') {
           if (!extensionRequest) fail(403, '仅支持本机浏览器扩展连接');
@@ -781,12 +763,7 @@ export function workspaceServer({
             parsing = false;
           }
         }
-        if (path === '/api/discovery/status' && req.method === 'GET')
-          return json(res, 200, { ...runner.status(), canManage: session.role === 'admin' });
-        if (path === '/api/discovery/settings' && req.method === 'PUT') {
-          if (session.role !== 'admin') fail(403, '仅管理员可调整自动发现');
-          return json(res, 200, runner.setEnabled((await input()).enabled));
-        }
+        if (path === '/api/discovery/status' && req.method === 'GET') return json(res, 200, runner.status());
         if (path === '/api/recommendations' && req.method === 'GET') {
           const view = cachedView(owner, 'recommendations', () => {
             const { discoveryHistory, ...catalogue } = store.catalogue();
@@ -950,16 +927,8 @@ export function startupMessage(error, port = 4322) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    let automationToken;
-    try {
-      automationToken = JSON.parse(
-        await readFile(resolve(root, 'private/v2-local/discovery-trigger.json'), 'utf8')
-      ).token;
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-    }
     const backups = resolve(root, 'private/v2-backups');
-    await startWorkspace({ automationToken, backups, notionInterval: 10 * 60000 });
+    await startWorkspace({ backups, notionInterval: 10 * 60000 });
     // Daily automatic backup, checked hourly; a failure is logged and retried next hour.
     const check = () =>
       autoBackup({ source: resolve(root, 'private/v2-local/workspaces.sqlite'), dir: backups }).catch(error =>

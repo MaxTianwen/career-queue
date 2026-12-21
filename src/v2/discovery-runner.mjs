@@ -1,25 +1,23 @@
 import { randomUUID } from 'node:crypto';
-import { torontoDay, scheduledAt } from '../discovery-runner.mjs';
 import { fail } from './store.mjs';
 
-// One runner per local workspace service. The HTTP listener owns the single process.
+// One runner per local workspace service: refreshes when the app is opened or on request.
 export class CatalogueRunner {
-  constructor(store, { discover, online = async () => true, configured = false }) {
-    Object.assign(this, { store, discover, online, configured });
+  constructor(store, { discover }) {
+    Object.assign(this, { store, discover });
     this.pending = null;
     store.db.exec(
       'CREATE TABLE IF NOT EXISTS discovery_state (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL)'
     );
-    this.state = JSON.parse(
-      store.db.prepare('SELECT payload FROM discovery_state WHERE id=1').get()?.payload ??
-        '{"enabled":false,"runs":[],"lastSuccessDay":null,"retryAt":null,"waiting":null}'
+    // Older rows may also carry fields of the removed daily schedule; only runs is read.
+    const saved = JSON.parse(
+      store.db.prepare('SELECT payload FROM discovery_state WHERE id=1').get()?.payload ?? '{"runs":[]}'
     );
+    this.state = { runs: saved.runs };
     for (const run of this.state.runs)
       if (run.status === 'running') {
         run.status = 'interrupted';
         run.finishedAt = new Date(store.now()).toISOString();
-        this.state.waiting = '上次运行被中断，保留原结果';
-        this.state.retryAt = store.now() + 15 * 60000;
       }
     this.persist();
   }
@@ -34,28 +32,7 @@ export class CatalogueRunner {
     }
   }
   status() {
-    const now = new Date(this.store.now()),
-      day = torontoDay(now);
-    const tomorrow = torontoDay(new Date(Date.parse(`${day}T12:00:00Z`) + 86400000));
-    return {
-      configured: this.configured,
-      broken: Boolean(this.broken),
-      enabled: this.state.enabled,
-      running: Boolean(this.pending),
-      timeZone: 'America/Toronto',
-      time: '09:00',
-      due: this.state.lastSuccessDay !== day && now >= new Date(scheduledAt(day)),
-      nextScheduledAt: scheduledAt(this.state.lastSuccessDay === day ? tomorrow : day),
-      ...this.state
-    };
-  }
-  setEnabled(enabled) {
-    if (this.broken) fail(503, '运行记录异常，请修复存储后重启');
-    if (typeof enabled !== 'boolean') fail(400, '日程开关无效');
-    if (!this.configured) fail(409, '尚未配置独立后台入口，不能启用');
-    this.state.enabled = enabled;
-    this.persist();
-    return this.status();
+    return { broken: Boolean(this.broken), running: Boolean(this.pending), runs: this.state.runs };
   }
   requestRefresh(trigger = 'open') {
     if (!['open', 'manual'].includes(trigger)) fail(400, '刷新来源无效');
@@ -64,7 +41,6 @@ export class CatalogueRunner {
       recent = last?.finishedAt && this.store.now() - Date.parse(last.finishedAt) < 15000;
     if (recent && (trigger === 'open' || ['done', 'partial'].includes(last.status)))
       return { refreshing: false, reused: true };
-    // An interactive opening is not a scheduled run and never changes enabled.
     this.start(trigger, { interactive: true }).catch(() => {});
     return { refreshing: true, reused: false };
   }
@@ -72,46 +48,19 @@ export class CatalogueRunner {
     if (this.broken) fail(503, '运行记录异常，请修复存储后重启');
     if (this.pending) fail(409, '公开列表正在刷新，请稍后查看');
     const now = this.store.now(),
-      day = torontoDay(new Date(now)),
-      planned = Date.parse(scheduledAt(day));
-    if (trigger === 'scheduled') {
-      if (!this.configured || !this.state.enabled || now < planned || this.state.lastSuccessDay === day)
-        return Promise.resolve({ skipped: true });
-      if (this.state.runs.filter(r => r.day === day && r.trigger === 'scheduled').length >= 3)
-        return Promise.resolve({ skipped: true, reason: '今日自动尝试已达3次' });
-      if (this.state.retryAt > now) return Promise.resolve({ waiting: true });
-    } else {
-      const last = this.state.runs.at(-1);
-      if (!interactive && last && now - Date.parse(last.startedAt) < 60000) fail(429, '请间隔一分钟后再刷新公开来源');
-    }
+      last = this.state.runs.at(-1);
+    if (!interactive && last && now - Date.parse(last.startedAt) < 60000) fail(429, '请间隔一分钟后再刷新公开来源');
     // Reserve synchronously, before network awaits.
     this.pending = Promise.resolve()
-      .then(() => this.execute(trigger, day, now, planned))
+      .then(() => this.execute(trigger, now))
       .finally(() => {
         this.pending = null;
       });
     return this.pending;
   }
-  async execute(trigger, day, started, planned) {
-    if (trigger === 'scheduled' && !(await this.online())) {
-      this.state.waiting = '等待网络恢复，保留上次结果';
-      this.state.retryAt = this.store.now() + 5 * 60000;
-      this.persist();
-      return { waiting: true };
-    }
-    // A pause while connectivity is being checked prevents starting a search.
-    if (trigger === 'scheduled' && !this.state.enabled) return { skipped: true };
-    const run = {
-      id: randomUUID(),
-      trigger,
-      day,
-      catchUp: trigger === 'scheduled' && started - planned >= 60000,
-      startedAt: new Date(started).toISOString(),
-      status: 'running'
-    };
+  async execute(trigger, started) {
+    const run = { id: randomUUID(), trigger, startedAt: new Date(started).toISOString(), status: 'running' };
     this.state.runs = [...this.state.runs, run].slice(-100);
-    this.state.waiting = null;
-    this.state.retryAt = null;
     this.persist();
     try {
       const result = await this.discover();
@@ -127,7 +76,6 @@ export class CatalogueRunner {
           sources: result.sources,
           finishedAt: new Date(this.store.now()).toISOString()
         });
-        if (started >= planned) this.state.lastSuccessDay = day;
         this.persist();
         this.store.db.exec('COMMIT');
         return saved;
@@ -137,13 +85,13 @@ export class CatalogueRunner {
       }
     } catch (error) {
       // Reload committed state so a failed completion transaction cannot claim success.
-      this.state = JSON.parse(this.store.db.prepare('SELECT payload FROM discovery_state WHERE id=1').get().payload);
+      this.state = {
+        runs: JSON.parse(this.store.db.prepare('SELECT payload FROM discovery_state WHERE id=1').get().payload).runs
+      };
       Object.assign(
         this.state.runs.find(r => r.id === run.id),
         { status: 'failed', finishedAt: new Date(this.store.now()).toISOString(), error: '搜索未完成，保留上次结果' }
       );
-      this.state.retryAt = this.store.now() + 15 * 60000;
-      this.state.waiting = '搜索未完成，保留上次结果';
       this.persist();
       fail(503, '搜索未完成，保留上次结果，可稍后重试');
     }
