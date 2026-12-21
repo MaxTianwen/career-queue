@@ -51,6 +51,7 @@ const assets = new Map([
   ['/page-stability.js', ['page-stability.js', 'text/javascript']],
   ['/src/duration-facts.mjs', ['../../src/duration-facts.mjs', 'text/javascript']],
   ['/requirements.js', ['requirements.js', 'text/javascript']],
+  ['/onboarding.js', ['onboarding.js', 'text/javascript']],
   ['/opportunity-view.js', ['opportunity-view.js', 'text/javascript']],
   ['/refresh-controller.js', ['refresh-controller.js', 'text/javascript']],
   ['/src/resume-track.mjs', ['../../src/resume-track.mjs', 'text/javascript']],

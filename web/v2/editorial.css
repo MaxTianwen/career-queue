@@ -2093,6 +2093,87 @@ body.signed-in > footer {
   }
 }
 
+/* 开始使用 */
+.onboarding {
+  margin: 0 0 18px;
+  padding: 16px 20px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  animation: cq-rise 0.25s ease-out;
+}
+.onboarding-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.onboarding h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.onboarding ol {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.onboarding li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.onboarding li > div {
+  display: grid;
+  gap: 2px;
+}
+.onboarding li span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.onboarding li[data-done='true'] strong {
+  color: var(--ok);
+}
+.onboarding li button {
+  white-space: nowrap;
+}
+
+/* Light motion; switched off for reduced-motion users in style.css. */
+@keyframes cq-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+dialog[open] {
+  animation: cq-rise 0.18s ease-out;
+}
+details[open] > summary ~ * {
+  animation: cq-rise 0.18s ease-out;
+}
+.board-card,
+.week-item,
+.tracking-group,
+.view-switch button {
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.board-card:hover {
+  border-color: var(--accent-line);
+  box-shadow: 0 2px 8px #2036530d;
+}
+
 /* Dark mode follows the system setting; only the tokens and fact badge colors change. */
 @media (prefers-color-scheme: dark) {
   :root {
