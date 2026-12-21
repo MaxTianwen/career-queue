@@ -404,12 +404,17 @@ function drawFiles(files) {
         await refreshFiles();
       }),
     deactivate: () => $('#clear-resume').click(),
-    unbind: () => {
-      const controls = $('#resume-binding-controls');
-      controls.open = true;
-      controls.scrollIntoView({ block: 'center' });
-      $('#file-status').textContent = '请在“管理基准绑定”中解除这份简历的 CS/Data 基准或单岗绑定，然后再删除。';
-    }
+    unbind: file =>
+      action('#file-status', async () => {
+        const result = await api(`/api/files/${file.id}/unbind`, { method: 'POST', value: {} });
+        const cleared = [
+          ...result.tracks.map(track => track.toUpperCase() + ' 基准'),
+          ...(result.jobs ? [result.jobs + ' 个岗位的单岗原件'] : [])
+        ];
+        await refreshAssessment();
+        $('#file-status').textContent =
+          `已解除「${file.name}」的${cleared.join('、') || '绑定'}，现在可以删除；需要时可重新设为基准。`;
+      })
   });
 }
 $('#toggle-file-trash').addEventListener('click', () =>

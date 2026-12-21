@@ -4,7 +4,14 @@ import { refreshNovelty } from './refresh-novelty.mjs';
 import { WorkspaceSecurity } from './workspace-security.mjs';
 import { readAliases, projectAliases, installAliasTable } from './opportunity-aliases.mjs';
 import { installOfflineExchange } from './offline-exchange.mjs';
-import { installResumeRouting, resolveResume, routingBindings, setBaseline, setOverride } from './resume-routing.mjs';
+import {
+  installResumeRouting,
+  resolveResume,
+  routingBindings,
+  setBaseline,
+  setOverride,
+  unbindFile
+} from './resume-routing.mjs';
 import { ApplicationTracking, installApplicationTracking } from './application-tracking.mjs';
 import { mergePublication } from '../publication-facts.mjs';
 import { opportunityScope } from '../opportunity-scope.mjs';
@@ -1698,6 +1705,9 @@ export class WorkspaceStore {
   }
   setResumeBaseline(owner, track, input) {
     return setBaseline(this, owner, track, input);
+  }
+  unbindResumeFile(owner, id) {
+    return unbindFile(this, owner, id);
   }
   setResumeOverride(owner, id, input) {
     return setOverride(this, owner, id, input);
