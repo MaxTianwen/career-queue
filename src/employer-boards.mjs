@@ -1,4 +1,5 @@
 import { EMPLOYER_SOURCES, readEmployerBoard } from './discovery-sources.mjs';
+import { planWorkday } from './board-schedule.mjs';
 import { nextRateLimit } from './detail-retry.mjs';
 import { workdayUrl } from './workday.mjs';
 
@@ -38,6 +39,12 @@ export function boardFromUrl(value) {
   if (u.hostname === 'jobs.lever.co') return slug(/^[a-z0-9_-]+$/i) ? { type: 'lever', board: parts[0] } : null;
   if (u.hostname === 'jobs.ashbyhq.com') return slug(/^[a-z0-9_-]+$/i) ? { type: 'ashby', board: parts[0] } : null;
   return null;
+}
+
+// Workday employers that already have a posting in the saved catalogue.
+export function wantedTenants(jobs) {
+  const tenants = jobs.map(job => boardFromUrl(job.url)).map(board => board?.type === 'workday' && board.tenant);
+  return new Set(tenants.filter(Boolean));
 }
 
 // Index entries (any term) with a Canadian location in the last `days`; one board per employer site.
@@ -187,13 +194,27 @@ export async function readWorkdayBoard(
 
 const lastRead = new Map();
 const STOP_AFTER = 5;
+const WORKDAY_AT_ONCE = 2;
+// One employer can expose the same Workday posting on several sites (e.g. External and Campus).
+function postingIdentity(job) {
+  const m = job.url.match(/^https:\/\/([^.]+)\.wd\d+\.myworkdayjobs\.com\/(?:[a-z]{2}-[a-z]{2}\/)?[^/]+(\/job\/.+)$/i);
+  return m ? `workday:${m[1]}${m[2]}`.toLowerCase() : job.url;
+}
 // One composite source: every learned board, a few at a time, each re-read at most every `maxAgeMs`.
-// `pauses` remembers which Workday employers answered HTTP 429 and until when to leave them alone. Employers
-// that still answer are read first; after STOP_AFTER refusals in a row the rest wait for a later refresh.
+// Workday boards take turns (see board-schedule.mjs). `visits` and `pauses` remember when each was read and
+// which answered HTTP 429; after STOP_AFTER refusals in a row the rest wait for a later refresh.
 export async function readEmployerBoards(
   registry,
   fetchImpl = fetch,
-  { concurrency = 6, maxAgeMs = 6 * 3600000, now = Date.now(), cache = lastRead, pauses: earlier = {} } = {}
+  {
+    concurrency = 6,
+    maxAgeMs = 6 * 3600000,
+    now = Date.now(),
+    cache = lastRead,
+    pauses: earlierPauses = {},
+    visits: earlierVisits = {},
+    wanted = new Set()
+  } = {}
 ) {
   const totals = {
     status: 'complete',
@@ -203,75 +224,94 @@ export async function readEmployerBoards(
     boards: registry.length,
     failed: 0,
     failedBoards: [],
+    postponedBoards: [],
     reused: 0,
     limited: 0,
     error: null
   };
-  const pauses = { ...earlier };
-  // Not paused first, then the ones left alone the longest.
-  const queue = [...registry].sort((a, b) => (pauses[a.id]?.lastAttemptAt || 0) - (pauses[b.id]?.lastAttemptAt || 0));
-  let refusals = 0;
-  const leaveAlone = source =>
-    source.type === 'workday' && (refusals >= STOP_AFTER || pauses[source.id]?.nextRetryAt > now);
-  let cursor = 0;
-  // One employer can expose the same Workday posting on several sites (e.g. External and Campus).
+  if (!registry.length)
+    return {
+      ...totals,
+      status: 'failed',
+      error: '公共索引不可用，未能整理雇主招聘板名单',
+      pauses: earlierPauses,
+      visits: earlierVisits
+    };
+  const pauses = { ...earlierPauses },
+    // Boards that left the list are forgotten.
+    visits = Object.fromEntries(registry.map(b => [b.id, earlierVisits[b.id]]).filter(([, at]) => at));
   const seen = new Set();
-  const identity = job => {
-    const m = job.url.match(
-      /^https:\/\/([^.]+)\.wd\d+\.myworkdayjobs\.com\/(?:[a-z]{2}-[a-z]{2}\/)?[^/]+(\/job\/.+)$/i
-    );
-    return m ? `workday:${m[1]}${m[2]}`.toLowerCase() : job.url;
-  };
-  async function worker() {
-    while (cursor < queue.length) {
-      const source = queue[cursor++];
-      const prior = cache.get(source.id);
-      let result;
-      if (prior && now - prior.at < maxAgeMs) {
-        result = prior.result;
-        totals.reused++;
-      } else if (leaveAlone(source)) {
-        result = { status: 'failed' };
-        totals.limited++;
-      } else {
-        result =
-          source.type === 'workday'
-            ? await readWorkdayBoard(source, fetchImpl)
-            : await readEmployerBoard(
-                { id: source.id, name: source.name, type: source.type, board: source.board, url: source.url },
-                fetchImpl
-              );
-        if (result.status !== 'failed') cache.set(source.id, { at: now, result });
-        if (result.rateLimit) {
-          refusals++;
-          totals.limited++;
-          pauses[source.id] = nextRateLimit(result.rateLimit, pauses[source.id], now);
-        } else if (source.type === 'workday' && result.status !== 'failed') {
-          refusals = 0;
-          delete pauses[source.id];
-        }
-      }
-      if (result.status === 'failed') {
-        totals.failed++;
-        totals.failedBoards.push(source.id);
-      }
-      totals.raw += result.raw || 0;
-      totals.pages += result.pages || 0;
-      for (const job of result.jobs || []) {
-        const key = identity(job);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        totals.jobs.push({ ...job, boardId: source.id });
-      }
+  function add(source, result) {
+    totals.raw += result.raw || 0;
+    totals.pages += result.pages || 0;
+    for (const job of result.jobs || []) {
+      const key = postingIdentity(job);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      totals.jobs.push({ ...job, boardId: source.id });
     }
   }
-  await Promise.all(Array.from({ length: Math.min(concurrency, registry.length) }, worker));
-  if (!registry.length) {
-    totals.status = 'failed';
-    totals.error = '公共索引不可用，未能整理雇主招聘板名单';
-  } else if (totals.failed) {
+  function fail(source) {
+    totals.failed++;
+    totals.failedBoards.push(source.id);
+  }
+  // Boards read a short while ago are not asked again.
+  const pending = registry.filter(source => {
+    const prior = cache.get(source.id);
+    if (!prior || now - prior.at >= maxAgeMs) return true;
+    totals.reused++;
+    add(source, prior.result);
+    return false;
+  });
+  const isWorkday = source => source.type === 'workday',
+    plan = planWorkday(pending.filter(isWorkday), { visits, pauses, wanted, now });
+  totals.postponedBoards = plan.postponed.map(source => source.id);
+  plan.paused.forEach(limit);
+  function limit(source) {
+    totals.limited++;
+    fail(source);
+  }
+
+  let refusals = 0;
+  async function readWorkday(source) {
+    if (refusals >= STOP_AFTER) return limit(source);
+    const result = await readWorkdayBoard(source, fetchImpl);
+    add(source, result);
+    if (result.rateLimit) {
+      refusals++;
+      pauses[source.id] = nextRateLimit(result.rateLimit, pauses[source.id], now);
+      return limit(source);
+    }
+    if (result.status === 'failed') return fail(source);
+    refusals = 0;
+    delete pauses[source.id];
+    visits[source.id] = now;
+    cache.set(source.id, { at: now, result });
+  }
+  async function readOther({ id, name, type, board, url }) {
+    const result = await readEmployerBoard({ id, name, type, board, url }, fetchImpl);
+    add({ id }, result);
+    if (result.status === 'failed') fail({ id });
+    else cache.set(id, { at: now, result });
+  }
+  async function readAll(queue, width, read) {
+    let next = 0;
+    const lane = async () => {
+      while (next < queue.length) await read(queue[next++]);
+    };
+    await Promise.all(Array.from({ length: Math.min(width, queue.length) }, lane));
+  }
+  await Promise.all([
+    readAll(plan.read, Math.min(WORKDAY_AT_ONCE, concurrency), readWorkday),
+    readAll(
+      pending.filter(source => !isWorkday(source)),
+      concurrency,
+      readOther
+    )
+  ]);
+  if (totals.failed) {
     totals.status = totals.failed === registry.length ? 'failed' : 'partial';
     totals.error = `${totals.failed} / ${registry.length} 个招聘板暂时不可读`;
   }
-  return { ...totals, pauses };
+  return { ...totals, pauses, visits };
 }

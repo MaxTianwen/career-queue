@@ -11,7 +11,7 @@ import { postingUrl } from '../posting-url.mjs';
 import { digest, scoreFor, resumeProfile } from './resume.mjs';
 import { hostedJob } from '../hosted-job.mjs';
 import { officialJob } from '../official-job.mjs';
-import { boardRegistry, readEmployerBoards } from '../employer-boards.mjs';
+import { boardRegistry, readEmployerBoards, wantedTenants } from '../employer-boards.mjs';
 import { collapseSamePostings } from './unified-opportunities.mjs';
 
 // Public index and employer boards; no personal v1 cache or Notion data.
@@ -182,9 +182,12 @@ export async function readCatalogueDetail(raw, fetchImpl = fetch) {
 const HOUR = 60 * 60 * 1000;
 // Reads posting details one at a time per host. A host that refuses access is not asked again, and after
 // an HTTP 429 the reads already queued for that host stop at once; there are no timers or automatic retries.
+// Workday employers each have their own host, so refusals in a row there also stop the other Workday hosts.
+const STOP_AFTER = 5;
+const onWorkday = job => /\.myworkdayjobs\.com$/.test(new URL(job.url).hostname);
 class DetailReader {
   constructor(read, cachedJobs, now) {
-    Object.assign(this, { read, now, queues: new Map(), rates: new Map() });
+    Object.assign(this, { read, now, queues: new Map(), rates: new Map(), workdayRefusals: 0 });
     this.denied = new Set(cachedJobs.filter(accessDenied).map(accessScope));
     for (const job of cachedJobs) {
       const state = rateState(job),
@@ -195,6 +198,11 @@ class DetailReader {
   }
   refuses(job) {
     return this.denied.has(accessScope({ ...job, detailFetchUrl: catalogueDetailTarget(job).url }));
+  }
+  // The host asked longest ago goes first, so every employer gets its turn.
+  inTurn(records) {
+    const asked = raw => (raw?.url && this.rates.get(accessScope(catalogueDetailTarget(raw)))?.lastAttemptAt) || 0;
+    return [...records].sort((a, b) => asked(a) - asked(b));
   }
   async get(raw) {
     const scope = accessScope({ ...raw, detailFetchUrl: catalogueDetailTarget(raw).url }),
@@ -215,14 +223,26 @@ class DetailReader {
     const state = this.rates.get(scope);
     if (state?.nextRetryAt > this.now)
       throw Object.assign(new Error('来源返回 HTTP 429（冷却中，沿用已有正文）'), { detailRateLimit: state });
+    if (onWorkday(raw) && this.workdayRefusals >= STOP_AFTER)
+      throw Object.assign(new Error('来源返回 HTTP 429（本次已停止请求 Workday）'), {
+        detailRateLimit: state || {
+          status: 429,
+          attempts: 0,
+          lastAttemptAt: 0,
+          nextRetryAt: this.now,
+          retryAfter: null
+        }
+      });
     try {
       const detail = await this.read(raw);
+      if (onWorkday(raw)) this.workdayRefusals = 0;
       this.rates.delete(scope);
       return detail;
     } catch (error) {
       if (error.status === 429 || /HTTP 429\b/.test(error.message)) {
         error.detailRateLimit = nextRateLimit(error, state, this.now);
         this.rates.set(scope, error.detailRateLimit);
+        if (onWorkday(raw)) this.workdayRefusals++;
       } else if (/HTTP (?:401|403)\b/.test(error.message)) this.denied.add(scope);
       throw error;
     }
@@ -309,6 +329,7 @@ export async function fetchCatalogue({
   sources = [INDEX_SOURCE, ...EMPLOYER_SOURCES, BOARDS_SOURCE],
   cachedJobs = [],
   boardPauses = {},
+  boardVisits = {},
   now = Date.now()
 } = {}) {
   const jobs = new Map(),
@@ -321,8 +342,13 @@ export async function fetchCatalogue({
   if (!sources.some(s => s.id === 'index')) registryReady([]);
   async function readSource(source) {
     if (source.id === 'boards') {
-      const result = await readBoards(await registry, fetch, { pauses: boardPauses });
+      const result = await readBoards(await registry, fetch, {
+        pauses: boardPauses,
+        visits: boardVisits,
+        wanted: wantedTenants(cachedJobs)
+      });
       boardPauses = result.pauses || boardPauses;
+      boardVisits = result.visits || boardVisits;
       return result;
     }
     if (source.id !== 'index') return readEmployer(source);
@@ -375,7 +401,7 @@ export async function fetchCatalogue({
         records = result.jobs || [];
       let count = 0,
         detailed = 0;
-      await inParallel(records, 3, async raw => {
+      await inParallel(details.inTurn(records), 3, async raw => {
         try {
           const job = await addPosting(raw, source);
           if (job) count++;
@@ -392,6 +418,7 @@ export async function fetchCatalogue({
         count,
         detailed,
         ...(Array.isArray(result.failedBoards) ? { failedBoards: result.failedBoards } : {}),
+        ...(result.postponedBoards?.length ? { postponedBoards: result.postponedBoards } : {}),
         ...(result.limited ? { limitedBoards: result.limited } : {}),
         error: result.error ? '来源未能完整读取，请稍后重试' : null
       });
@@ -405,6 +432,7 @@ export async function fetchCatalogue({
     boardPauses: Object.fromEntries(
       Object.entries({ ...boardPauses, ...Object.fromEntries(ownPauses) }).filter(([, pause]) => pause)
     ),
+    boardVisits,
     finishedAt: new Date().toISOString()
   };
 }
