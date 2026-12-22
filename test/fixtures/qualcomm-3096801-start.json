@@ -7,27 +7,15 @@
   "windows": [
     {
       "months": 16,
-      "startOptions": [
-        "2027-05",
-        "2027-06"
-      ],
-      "endOptions": [
-        "2028-08",
-        "2028-09"
-      ],
+      "startOptions": ["2027-05", "2027-06"],
+      "endOptions": ["2028-08", "2028-09"],
       "precision": "month-options",
       "raw": "For 16-month internships: must be available May/June 2027 - August/September 2028"
     },
     {
       "months": 12,
-      "startOptions": [
-        "2027-05",
-        "2027-06"
-      ],
-      "endOptions": [
-        "2028-05",
-        "2028-06"
-      ],
+      "startOptions": ["2027-05", "2027-06"],
+      "endOptions": ["2028-05", "2028-06"],
       "precision": "month-options",
       "raw": "For 12-month internships: must be available May/June 2027 - May/June 2028"
     }

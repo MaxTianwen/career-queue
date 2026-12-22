@@ -5,9 +5,18 @@ import { extractDeadline, deadlineExpired } from '../src/deadlines.mjs';
 test('explicit English/ISO closing dates are extracted; general project deadlines, invalid dates and contradictions are not guessed', () => {
   assert.equal(extractDeadline({ jd: 'Application Submission Deadline: October 15th, 2026' }).deadline, '2026-10-15');
   assert.equal(extractDeadline({ jd: 'Applications close on 2026-09-24T16:00:00Z' }).deadline, '2026-09-24T16:00:00Z');
-  assert.equal(extractDeadline({ jd: 'Apply by September 24, 2026 at 11:59 PM EDT' }).deadline, '2026-09-24T23:59:00-04:00');
-  for (const jd of ['Meet internal deadlines.', 'No application deadline. Project starts October 1, 2026.', 'Application deadline: February 30, 2027',
-    'Application deadline: rolling', 'Application deadline: 2026-09-23\nClosing date: 2026-09-30']) assert.equal(extractDeadline({ jd }).deadline, null);
+  assert.equal(
+    extractDeadline({ jd: 'Apply by September 24, 2026 at 11:59 PM EDT' }).deadline,
+    '2026-09-24T23:59:00-04:00'
+  );
+  for (const jd of [
+    'Meet internal deadlines.',
+    'No application deadline. Project starts October 1, 2026.',
+    'Application deadline: February 30, 2027',
+    'Application deadline: rolling',
+    'Application deadline: 2026-09-23\nClosing date: 2026-09-30'
+  ])
+    assert.equal(extractDeadline({ jd }).deadline, null);
 });
 test('date-only deadlines expire after Toronto calendar day, while explicit timestamps use exact cutoff', () => {
   assert.equal(deadlineExpired('2026-09-24', new Date('2026-09-25T03:59:59Z')), false);

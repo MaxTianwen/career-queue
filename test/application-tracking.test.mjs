@@ -136,10 +136,9 @@ test('details keep a revision history and refuse stale or empty edits', async ()
   });
   assert.equal(first.tracking.revision, 1);
   assert.equal(first.tracking.due, '2026-11-02T23:59');
-  assert.throws(
-    () => s.saveApplicationTracking(owner, a.id, { revision: 0, nextStep: 'x', requestId: randomUUID() }),
-    { status: 409 }
-  );
+  assert.throws(() => s.saveApplicationTracking(owner, a.id, { revision: 0, nextStep: 'x', requestId: randomUUID() }), {
+    status: 409
+  });
   assert.throws(
     () =>
       s.saveApplicationTracking(owner, a.id, {
@@ -179,7 +178,12 @@ test('follow-up reminder appears after 30 quiet days and never changes the stage
 test('HTTP routes are owner-scoped and the Excel export contains the record and its link', async t => {
   const { s, owner, a, submit, database } = await fixture({ now: Date.now() });
   submit(a, '2026-10-12');
-  s.addApplicationStage(owner, a.id, { stage: 'oa', date: '2026-10-14', note: 'A & B <test>', requestId: randomUUID() });
+  s.addApplicationStage(owner, a.id, {
+    stage: 'oa',
+    date: '2026-10-14',
+    note: 'A & B <test>',
+    requestId: randomUUID()
+  });
   const server = await startWorkspace({ port: 0, database });
   t.after(async () => {
     server.closeAllConnections();
@@ -225,7 +229,9 @@ test('HTTP routes are owner-scoped and the Excel export contains the record and 
   assert(files['xl/worksheets/sheet1.xml'].includes('使用的求职信'));
   assert(files['xl/worksheets/_rels/sheet1.xml.rels'].includes('https://example.invalid/jobs/a'));
   assert(files['xl/worksheets/sheet2.xml'].includes('A &amp; B &lt;test&gt;'));
-  const empty = unzip(Buffer.from(await (await fetch(origin + '/api/applications/export.xlsx', { headers: bob })).arrayBuffer()));
+  const empty = unzip(
+    Buffer.from(await (await fetch(origin + '/api/applications/export.xlsx', { headers: bob })).arrayBuffer())
+  );
   assert(!empty['xl/worksheets/sheet1.xml'].includes('Synthetic Robotics'));
 });
 

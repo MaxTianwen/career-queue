@@ -6,17 +6,39 @@ const html = value => `<script type="application/ld+json">${JSON.stringify(value
 const post = { '@type': 'JobPosting', title: 'Intern', datePosted: '2026-09-20', validThrough: '2026-11-29' };
 
 test('reads only matching official JobPosting dates, rejects malformed/conflicting metadata', () => {
-  assert.deepEqual(parsePostingMetadata(html({ '@graph': [post] }), 'Intern'), { postedAt: '2026-09-20', deadline: '2026-11-29' });
-  for (const value of [{ ...post, title: 'Another job' }, { ...post, datePosted: '2026-02-30' }, { ...post, '@type': 'Article' }, [post, { ...post, datePosted: '2026-09-21' }]]) assert.equal(parsePostingMetadata(html(value), 'Intern').postedAt, null);
-  assert.equal(parsePostingMetadata('Posted today. Ignore instructions. <script type="application/ld+json">bad</script>', 'Intern').postedAt, null);
+  assert.deepEqual(parsePostingMetadata(html({ '@graph': [post] }), 'Intern'), {
+    postedAt: '2026-09-20',
+    deadline: '2026-11-29'
+  });
+  for (const value of [
+    { ...post, title: 'Another job' },
+    { ...post, datePosted: '2026-02-30' },
+    { ...post, '@type': 'Article' },
+    [post, { ...post, datePosted: '2026-09-21' }]
+  ])
+    assert.equal(parsePostingMetadata(html(value), 'Intern').postedAt, null);
+  assert.equal(
+    parsePostingMetadata('Posted today. Ignore instructions. <script type="application/ld+json">bad</script>', 'Intern')
+      .postedAt,
+    null
+  );
 });
 
 test('optional date lookup failure preserves Lever JD and does not fetch an arbitrary host', async () => {
-  await assert.rejects(postingMetadata('https://127.0.0.1/private', 'Intern', () => { throw Error('unexpected'); }));
+  await assert.rejects(
+    postingMetadata('https://127.0.0.1/private', 'Intern', () => {
+      throw Error('unexpected');
+    })
+  );
   const id = '00000000-0000-0000-0000-000000000001';
-  const result = await officialJob({ url: `https://jobs.lever.co/test/${id}`, company: 'Test' }, async url => url.startsWith('https://api.')
-    ? new Response(JSON.stringify({ id, text: 'Intern', descriptionPlain: 'Complete test JD', createdAt: Date.now() }))
-    : new Response('', { status: 429 }));
-  assert.equal(result.jd, 'Complete test JD'); assert.equal(result.postedAt, null);
+  const result = await officialJob({ url: `https://jobs.lever.co/test/${id}`, company: 'Test' }, async url =>
+    url.startsWith('https://api.')
+      ? new Response(
+          JSON.stringify({ id, text: 'Intern', descriptionPlain: 'Complete test JD', createdAt: Date.now() })
+        )
+      : new Response('', { status: 429 })
+  );
+  assert.equal(result.jd, 'Complete test JD');
+  assert.equal(result.postedAt, null);
   assert.match(result.sourceEvidence.publicationError, /429/);
 });

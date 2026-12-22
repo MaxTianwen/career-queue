@@ -31,9 +31,7 @@
   "durationInfo": {
     "version": 3,
     "placements": [],
-    "options": [
-      4
-    ],
+    "options": [4],
     "ranges": [],
     "other": [],
     "intervals": [],
@@ -45,9 +43,7 @@
         "sourceUrl": "https://api.ashbyhq.com/posting-api/job-board/1password?includeCompensation=true",
         "retrievedAt": "2026-10-14T18:37:04.693Z",
         "kind": "explicit",
-        "values": [
-          4
-        ],
+        "values": [4],
         "unit": "months"
       }
     ],
@@ -72,11 +68,7 @@
     "basis": "职位名称与 JD 职责",
     "evidence": {
       "cs": [],
-      "data": [
-        "analytics",
-        "data intern",
-        "Build or improve dashboards"
-      ]
+      "data": ["analytics", "data intern", "Build or improve dashboards"]
     },
     "requiresChoice": false
   },

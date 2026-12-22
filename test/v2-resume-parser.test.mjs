@@ -8,9 +8,15 @@ import { renderPdf } from '../src/v2/pdf-preview.mjs';
 
 // Configure the local Python reader explicitly; do not fall back to a personal resume config.
 let python;
-try { python = process.env.CQ_V2_TEST_PYTHON || JSON.parse(readFileSync('private/v2-local/runtime.json', 'utf8')).python; } catch {}
+try {
+  python = process.env.CQ_V2_TEST_PYTHON || JSON.parse(readFileSync('private/v2-local/runtime.json', 'utf8')).python;
+} catch {}
 function fixture(kind) {
-  return execFileSync(python, ['-c', `
+  return execFileSync(
+    python,
+    [
+      '-c',
+      `
 import io,sys
 from zipfile import ZipFile
 from reportlab.pdfgen.canvas import Canvas
@@ -34,33 +40,55 @@ else:
   if kind=='encrypted':
     w=PdfWriter();w.add_page(PdfReader(io.BytesIO(out.getvalue())).pages[0]);w.encrypt('synthetic');out=io.BytesIO();w.write(out)
 sys.stdout.buffer.write(out.getvalue())
-`, kind], { windowsHide: true });
+`,
+      kind
+    ],
+    { windowsHide: true }
+  );
 }
-test('v2 real PDF and DOCX extraction preserve original bytes and consistent evidence', { skip: !python && 'Set CQ_V2_TEST_PYTHON to a Python with lxml, pypdf and reportlab' }, async () => {
-  for (const kind of ['word', 'pdf']) {
-    const bytes = fixture(kind), before = createHash('sha256').update(bytes).digest('hex');
-    const result = await extractResume({ format: kind === 'word' ? 'docx' : 'pdf', bytes }, python);
-    assert.match(result.text, /Python and SQL/); assert.equal(result.parser, 'v2-text-1');
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), before);
-    assert.equal(result.pages, kind === 'word' ? null : 1);
+test(
+  'v2 real PDF and DOCX extraction preserve original bytes and consistent evidence',
+  { skip: !python && 'Set CQ_V2_TEST_PYTHON to a Python with lxml, pypdf and reportlab' },
+  async () => {
+    for (const kind of ['word', 'pdf']) {
+      const bytes = fixture(kind),
+        before = createHash('sha256').update(bytes).digest('hex');
+      const result = await extractResume({ format: kind === 'word' ? 'docx' : 'pdf', bytes }, python);
+      assert.match(result.text, /Python and SQL/);
+      assert.equal(result.parser, 'v2-text-1');
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), before);
+      assert.equal(result.pages, kind === 'word' ? null : 1);
+    }
   }
-});
-test('v2 scanned/blank, encrypted, tracked, embedded macro and entity documents are not silently usable', { skip: !python }, async () => {
-  for (const kind of ['blank', 'encrypted', 'tracked', 'entity', 'macro']) {
-    await assert.rejects(extractResume({ format: ['blank', 'encrypted'].includes(kind) ? 'pdf' : 'docx', bytes: fixture(kind) }, python), { status: 422 });
+);
+test(
+  'v2 scanned/blank, encrypted, tracked, embedded macro and entity documents are not silently usable',
+  { skip: !python },
+  async () => {
+    for (const kind of ['blank', 'encrypted', 'tracked', 'entity', 'macro']) {
+      await assert.rejects(
+        extractResume({ format: ['blank', 'encrypted'].includes(kind) ? 'pdf' : 'docx', bytes: fixture(kind) }, python),
+        { status: 422 }
+      );
+    }
+    await assert.rejects(extractResume({ format: 'pdf', bytes: Buffer.from('%PDF-corrupt') }, python), { status: 422 });
   }
-  await assert.rejects(extractResume({ format: 'pdf', bytes: Buffer.from('%PDF-corrupt') }, python), { status: 422 });
-});
+);
 
-test('v2 PDF preview renders all pages as PNG without changing originals or accepting damaged files', { skip: !python }, async () => {
-  for (const kind of ['pdf', 'two', 'blank']) {
-    const bytes = fixture(kind), before = Buffer.from(bytes);
-    const result = await renderPdf({ format: 'pdf', bytes }, python);
-    assert.equal(result.pages, kind === 'two' ? 2 : 1);
-    for (const image of result.images) assert.equal(Buffer.from(image, 'base64').subarray(1, 4).toString(), 'PNG');
-    assert.deepEqual(bytes, before);
+test(
+  'v2 PDF preview renders all pages as PNG without changing originals or accepting damaged files',
+  { skip: !python },
+  async () => {
+    for (const kind of ['pdf', 'two', 'blank']) {
+      const bytes = fixture(kind),
+        before = Buffer.from(bytes);
+      const result = await renderPdf({ format: 'pdf', bytes }, python);
+      assert.equal(result.pages, kind === 'two' ? 2 : 1);
+      for (const image of result.images) assert.equal(Buffer.from(image, 'base64').subarray(1, 4).toString(), 'PNG');
+      assert.deepEqual(bytes, before);
+    }
+    await assert.rejects(renderPdf({ format: 'docx', bytes: fixture('word') }, python), { status: 400 });
+    await assert.rejects(renderPdf({ format: 'pdf', bytes: fixture('encrypted') }, python), { status: 422 });
+    await assert.rejects(renderPdf({ format: 'pdf', bytes: Buffer.from('%PDF-corrupt') }, python), { status: 422 });
   }
-  await assert.rejects(renderPdf({ format: 'docx', bytes: fixture('word') }, python), { status: 400 });
-  await assert.rejects(renderPdf({ format: 'pdf', bytes: fixture('encrypted') }, python), { status: 422 });
-  await assert.rejects(renderPdf({ format: 'pdf', bytes: Buffer.from('%PDF-corrupt') }, python), { status: 422 });
-});
+);

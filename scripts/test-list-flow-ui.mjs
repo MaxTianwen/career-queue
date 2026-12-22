@@ -203,13 +203,13 @@ for (const width of [1280, 390]) {
 
     // A school submission asks which route the posting needs.
     await run('press($("#school-jobs-list"),"加入岗位")');
-    await until('!$("#job-detail").hidden && $("#selected-job-summary").textContent.includes("School Software Intern")');
+    await until(
+      '!$("#job-detail").hidden && $("#selected-job-summary").textContent.includes("School Software Intern")'
+    );
     await idle();
     await run('$("#open-record").click()');
     await until('!$("#confirmation-form").elements.channel.disabled');
-    await run(
-      '$("#confirmation-form").elements.channel.value="school";$("#confirmation-form").requestSubmit();0'
-    );
+    await run('$("#confirmation-form").elements.channel.value="school";$("#confirmation-form").requestSubmit();0');
     await until('$("#submission-history").textContent.includes("更正")');
     await idle();
     await run('$("#back-opportunities").click();$("[data-tab=applications]").click()');
