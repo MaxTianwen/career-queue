@@ -280,6 +280,12 @@ function readCalendar(jd, found, field = 'jd', wordings = CALENDAR) {
       found.add(field, m[0], { kind: 'calendar-interval', ...value });
     }
 }
+// About how many months an interval covers: "May - August" is 4; exact days are rounded.
+export function intervalMonths({ start, end, precision }) {
+  if (precision === 'day') return Math.round((Date.parse(end) - Date.parse(start)) / DAY / 30.44);
+  const index = value => Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7));
+  return index(end) - index(start) + 1;
+}
 // Explicit month alternatives are availability windows, never an inferred school term.
 const WINDOW = prose(
   String.raw`\bFor (\d{1,2})[- ]month internships?\s*:\s*must be available MONTH/MONTH (20\d{2})\s*[-–]\s*MONTH/MONTH (20\d{2})`

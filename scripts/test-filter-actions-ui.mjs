@@ -1,4 +1,5 @@
 import { testBrowser } from './helpers/test-browser.mjs';
+import { removeRunFolder } from './helpers/run-folder.mjs';
 import { waitForDevToolsPort } from './helpers/browser-devtools.mjs';
 import { extractDocumentText } from '../src/v2/resume.mjs';
 import { documentBytes, python } from '../test/helpers/file-view-fixture.mjs';
@@ -231,3 +232,4 @@ for (const width of [1280, 390]) {
     s.close();
   }
 }
+await removeRunFolder(out);

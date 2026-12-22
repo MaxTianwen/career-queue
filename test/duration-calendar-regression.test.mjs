@@ -31,7 +31,8 @@ for (const [name, jd, start, end] of [
     assert.ok(jd.includes(f.evidence[0].quote));
     assert.equal(f.evidence[0].sourceUrl, j.url);
     assert.ok(factsLabel(j).includes(start));
-    assert.equal(matchesOpportunity(j, { months: '4' }), false);
+    // The dates stay as written; only the length filter compares the months in between.
+    assert.equal(matchesOpportunity(j, { months: '4' }), start.startsWith('2027-01') && end.startsWith('2027-04'));
   });
 test('Superhuman preserves three months and twelve weeks independently', () => {
   const f = durationFacts({

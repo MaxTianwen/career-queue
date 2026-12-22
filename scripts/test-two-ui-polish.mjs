@@ -1,4 +1,5 @@
 import { testBrowser } from './helpers/test-browser.mjs';
+import { removeRunFolder } from './helpers/run-folder.mjs';
 import { waitForDevToolsPort } from './helpers/browser-devtools.mjs';
 import { startWorkspace } from '../src/v2/server.mjs';
 import { WorkspaceStore } from '../src/v2/store.mjs';
@@ -199,3 +200,4 @@ for (const width of [1280, 390, 320]) {
     s.close();
   }
 }
+await removeRunFolder(out);
