@@ -542,11 +542,12 @@ export function workspaceServer({
         if (suggested && req.method === 'POST')
           return json(res, 200, scored(owner, store.saveSuggested(owner, suggested[1])));
         if (path === '/api/jobs' && req.method === 'GET') {
-          const cache = {};
+          const cache = {},
+            { jobIds } = store.submittedIdentities(owner);
           return json(
             res,
             200,
-            store.jobs(owner).map(job => scored(owner, job, cache))
+            store.jobs(owner).map(job => ({ ...scored(owner, job, cache), submitted: jobIds.has(job.id) }))
           );
         }
         if (path === '/api/jobs' && req.method === 'POST')

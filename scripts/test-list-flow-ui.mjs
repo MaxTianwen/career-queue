@@ -1,0 +1,200 @@
+// Local Edge walk through the single opportunity list, posting detail and school import (synthetic account).
+import { testBrowser } from './helpers/test-browser.mjs';
+import { waitForDevToolsPort } from './helpers/browser-devtools.mjs';
+import { startWorkspace } from '../src/v2/server.mjs';
+import { WorkspaceStore } from '../src/v2/store.mjs';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import assert from 'node:assert/strict';
+
+await mkdir('output', { recursive: true });
+const out = await mkdtemp(resolve('output', 'list-flow-ui-'));
+console.log('UI evidence: ' + out);
+const wait = ms => new Promise(done => setTimeout(done, ms));
+const password = randomBytes(18).toString('base64url');
+const source = { id: 'fixture', name: 'Synthetic' };
+const jobs = ['Software', 'Analytics'].map((name, i) => ({
+  id: String(i + 1).padStart(64, '0'),
+  company: 'Synthetic ' + name,
+  title: name + ' Intern 2027',
+  location: 'Toronto, Canada',
+  url: 'https://example.test/jobs/' + i,
+  jd: `Requirements for ${name}: SQL and JavaScript. Start Date: May 2027. Duration: 4 months.`,
+  source,
+  sources: [source],
+  postedAt: new Date().toISOString()
+}));
+
+for (const width of [1280, 390]) {
+  const database = resolve(out, `ui-${width}.sqlite`);
+  const store = new WorkspaceStore(database);
+  await store.createAdmin({ username: 'operator', password });
+  store.saveCatalogue({ jobs, sources: [{ ...source, status: 'complete' }] });
+  store.close();
+  const server = await startWorkspace({
+    port: 0,
+    database,
+    discover: async () => ({ jobs, sources: [{ ...source, status: 'complete' }] })
+  });
+  const profile = await mkdtemp(resolve(out, `edge-${width}-`));
+  const child = spawn(
+    testBrowser,
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-first-run',
+      '--remote-debugging-port=0',
+      '--user-data-dir=' + profile,
+      'about:blank'
+    ],
+    { windowsHide: true }
+  );
+  child.stderr.resume();
+  const checks = [];
+  let socket;
+  try {
+    const port = await waitForDevToolsPort(profile, child);
+    const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    socket = new WebSocket(pages.find(page => page.type === 'page').webSocketDebuggerUrl);
+    await new Promise(done => socket.addEventListener('open', done, { once: true }));
+    let sequence = 0;
+    const pending = new Map();
+    socket.addEventListener('message', event => {
+      const message = JSON.parse(event.data);
+      if (message.method === 'Page.javascriptDialogOpening') send('Page.handleJavaScriptDialog', { accept: true });
+      pending.get(message.id)?.(message);
+      pending.delete(message.id);
+    });
+    function send(method, params = {}) {
+      return new Promise((done, reject) => {
+        const id = ++sequence;
+        pending.set(id, message => (message.error ? reject(Error(message.error.message)) : done(message.result)));
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+    }
+    const run = async expression => {
+      const { result, exceptionDetails } = await send('Runtime.evaluate', {
+        expression,
+        awaitPromise: true,
+        returnByValue: true
+      });
+      if (exceptionDetails) throw Error(exceptionDetails.exception?.description || expression);
+      return result.value;
+    };
+    const until = async expression => {
+      for (let i = 0; i < 200; i++) {
+        if (await run(expression)) return;
+        await wait(50);
+      }
+      throw Error('timeout: ' + expression);
+    };
+    const check = async (name, expression) => {
+      const ok = Boolean(await run(expression));
+      checks.push({ name, ok });
+      assert(ok, `${width}px: ${name}`);
+    };
+    const capture = async name => {
+      await check(name + ' fits the page width', 'document.documentElement.scrollWidth<=innerWidth+1');
+      const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+      await writeFile(resolve(out, `${name}-${width}.png`), Buffer.from(data, 'base64'));
+    };
+    const idle = () => until('!document.body.matches(".busy") && !$("#new-job").disabled');
+
+    await send('Page.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port });
+    await until('document.readyState==="complete" && !document.querySelector("#auth-submit").disabled');
+    await run(`globalThis.$=s=>document.querySelector(s);
+      globalThis.titles=()=>[...document.querySelectorAll('#recommendations-list h3')].map(e=>e.textContent).sort().join('|');
+      globalThis.card=name=>[...document.querySelectorAll('#recommendations-list [data-job-id]')].find(e=>e.querySelector('h3').textContent.startsWith(name));
+      globalThis.press=(root,text)=>[...root.querySelectorAll('button')].find(b=>b.textContent===text).click();
+      globalThis.scope=name=>$('[data-scope='+name+']').click();
+      $('#auth-form').elements.username.value='operator';$('#auth-form').elements.password.value=${JSON.stringify(password)};$('#auth-form').requestSubmit();0`);
+    await until('titles()==="Analytics Intern 2027|Software Intern 2027"');
+    await idle();
+    await capture('list');
+    await run('scope("saved")');
+    await check(
+      'nothing is saved at first',
+      'titles()==="" && $("#recommendations-list").textContent.includes("还没有保存的岗位")'
+    );
+
+    // Adding by hand opens the editor; afterwards the detail shows score and JD with the editor collapsed.
+    await run('$("#new-job").click()');
+    await check('a new posting starts in the editor', '$("#job-edit-details").open && $("#job-overview").hidden');
+    await run(
+      `{const f=$('#job-form').elements;f.company.value='Synthetic Manual';f.title.value='Manual Intern 2027';f.location.value='Toronto, Canada';f.jd.value='Hand pasted description. Start Date: May 2027.';$('#job-form').requestSubmit();}0`
+    );
+    await until('!$("#job-overview").hidden');
+    await idle();
+    await check(
+      'the JD is shown and the editor is collapsed',
+      '$("#job-jd").textContent.startsWith("Hand pasted") && !$("#job-edit-details").open'
+    );
+    await run('$("#back-opportunities").click()');
+    await until('titles()==="Manual Intern 2027"');
+    await run('scope("all")');
+    await check('all includes the posting added by hand', 'titles().split("|").length===3');
+
+    // One click from the card to the record form.
+    await run('press(card("Software"),"已投递？")');
+    await until('$("#record-details").open && document.activeElement===$("#confirmation-form").elements.channel');
+    await capture('detail');
+    await run(
+      `$('#confirmation-form').elements.resumeName.value='Resume_Synthetic.pdf';$('#confirmation-form').requestSubmit();0`
+    );
+    await until('$("#submission-history").textContent.includes("Resume_Synthetic.pdf")');
+    await idle();
+    await run('$("#back-opportunities").click();$("[data-tab=recommendations]").click()');
+    await until('titles()==="Analytics Intern 2027|Manual Intern 2027"');
+    await run('scope("saved")');
+    await check(
+      'a submitted posting stays under saved with a mark',
+      'card("Software").textContent.includes("已投递") && ![...card("Software").querySelectorAll("button")].some(b=>b.textContent==="已投递？")'
+    );
+    await capture('saved');
+
+    await run('press(card("Manual"),"隐藏")');
+    await until('titles()==="Software Intern 2027"');
+    await run('scope("hidden")');
+    await check('hidden lists only the hidden posting', 'titles()==="Manual Intern 2027"');
+    await idle();
+    await run('press(card("Manual"),"恢复")');
+    await until('titles()===""');
+    await idle();
+
+    // School page: import and list; the association area appears only once there is something in it.
+    await run('$("[data-tab=school-jobs]").click()');
+    await until('$("#school-import").open');
+    await check('associations are hidden while there are none', '$("#school-tab").hidden');
+    await run(
+      `$('#school-paste-form').elements.text.value='|Term|ID|Job Title|Organization|Location|\\n|---|---|---|---|---|\\n|Summer 2027|900001|School Software Intern|Synthetic School Employer|Toronto, Canada|';$('#school-paste-form').requestSubmit();0`
+    );
+    await until('!$("#school-import-preview").hidden');
+    await idle();
+    await run('$("#school-import-confirm").click()');
+    await until('$("#school-jobs-list h3")?.textContent==="School Software Intern"');
+    await idle();
+    await check(
+      'the import result is visible outside the import form',
+      '!$("#school-status").closest("details") && $("#school-status").textContent.includes("已确认导入")'
+    );
+    await capture('school');
+    await run('$("[data-tab=files]").click()');
+    await check(
+      'files offers only the resume upload',
+      'document.querySelectorAll("#files-tab input[type=file]").length===1 && !$("#files-list [data-kind=cover]")'
+    );
+    await capture('files');
+  } finally {
+    await writeFile(resolve(out, `result-${width}.json`), JSON.stringify({ width, checks }, null, 2));
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ id: 2147483647, method: 'Browser.close' }));
+    socket?.close();
+    child.kill();
+    server.closeAllConnections();
+    await new Promise(done => server.close(done));
+  }
+  console.log(JSON.stringify({ width, checks }));
+}

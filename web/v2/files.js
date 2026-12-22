@@ -12,6 +12,8 @@ export function renderFiles(
     ['cover', 'Cover Letter · 求职信'],
     ['unknown', '待分类 · 旧文件']
   ]) {
+    // Cover letters are no longer uploaded; show the group only for ones kept from before.
+    if (kind !== 'resume' && !files.some(f => (f.kind || 'unknown') === kind)) continue;
     const section = node('section', '', 'file-group');
     section.dataset.kind = kind;
     section.append(node('h3', label));

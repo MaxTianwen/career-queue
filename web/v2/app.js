@@ -82,7 +82,7 @@ function clearPrivate(message = '') {
   $('#job-match').replaceChildren();
   $('#recommendations-list').replaceChildren();
   $('#source-status').replaceChildren();
-  $('#show-hidden-jobs').checked = false;
+  setListScope('all');
   epoch++;
   account = null;
   csrf = '';
@@ -101,7 +101,6 @@ function clearPrivate(message = '') {
   delete $('#invite-form').dataset.requestId;
   fileTrashMode = false;
   $('#username').textContent = '';
-  $('#jobs-list').replaceChildren();
   $('#files-list').replaceChildren();
   $('#discovery-history').replaceChildren();
   $('#discovery-status').textContent = '';
@@ -206,10 +205,12 @@ function renderTab(name) {
 }
 function selectJob(job, preserveApplication = false) {
   $('#job-detail').hidden = false;
-  $('#job-edit-details').open = !job || !job.jd;
+  $('#job-edit-details').open = !job;
+  $('#job-overview').hidden = !job;
+  $('#job-jd').textContent = job?.jd || '还没有保存 JD。展开下方“修改职位资料”粘贴后才能打匹配分。';
   $('#selected-job-summary').textContent = job
     ? job.company + ' · ' + job.title + ' · ' + factsLabel(job)
-    : '从链接或 JD 添加岗位';
+    : '手动添加岗位';
   if (preserveApplication)
     applications.refresh().catch(error => {
       $('#application-status').textContent = `职位已保存；投递记录刷新失败：${error.message}`;
@@ -221,15 +222,12 @@ function selectJob(job, preserveApplication = false) {
     form.elements[name].value = job?.[name] ?? '';
   $('#job-mode').textContent = job?.schoolId ? '学校职位 · School ID ' + job.schoolId : job ? '已保存岗位' : '新职位';
   $('#back-school-jobs').hidden = !job?.schoolId;
-  $('#job-title').textContent = job?.schoolId ? '学校职位资料' : job ? '职位与备注' : '职位资料';
   $('#job-status').textContent = '';
-  $('#job-match').replaceChildren(matchView(job?.match, job));
+  $('#job-match').replaceChildren(...(job ? [matchView(job.match, job)] : []));
   $('#job-link').hidden = !job?.url;
   const jobHref = safeHref(job?.url);
   if (jobHref) $('#job-link').href = jobHref;
   else $('#job-link').removeAttribute('href');
-  for (const node of document.querySelectorAll('.job-card'))
-    node.setAttribute('aria-pressed', String(node.dataset.id === job?.id));
 }
 function jobDirty() {
   const form = $('#job-form'),
@@ -258,75 +256,21 @@ function drawOnboarding(update) {
     }
   });
 }
+// The saved postings changed: update the checklist and the one list that shows them.
 function drawJobs() {
   drawOnboarding({ prepared: jobs.length > 0 });
-  $('#job-count').textContent = String(
-    jobs.filter(job => !job.hidden && !job.returned && !job.schoolId && !job.eligibilityExclusion).length
-  );
-  const visible = jobs.filter(
-    job =>
-      !job.schoolId &&
-      !job.eligibilityExclusion &&
-      Boolean(job.hidden) === $('#show-hidden-jobs').checked &&
-      matchesOpportunity(job, savedFilters())
-  );
-  $('#saved-filter-count').textContent = `符合筛选 ${visible.length} 个职位`;
-  $('#jobs-list').replaceChildren();
-  if (!visible.length) {
-    const p = document.createElement('p');
-    p.className = 'empty';
-    p.textContent = $('#show-hidden-jobs').checked
-      ? '没有已隐藏职位。'
-      : '还没有保存的岗位。在上方打开岗位或手动添加后会出现在这里。';
-    $('#jobs-list').append(p);
-  }
-  for (const job of visible) {
-    const button = document.createElement('button');
-    button.className = 'job-card';
-    button.dataset.id = job.id;
-    for (const [tag, text] of [
-      ['small', job.company],
-      ['strong', job.title],
-      ['small', job.location || '地点未填写'],
-      ['small', factsLabel(job)]
-    ]) {
-      const node = document.createElement(tag);
-      node.textContent = text;
-      button.append(node);
-    }
-    button.addEventListener('click', () => {
-      if (allowJobSwitch()) {
-        openPreparation(job, 'recommendations');
-      }
-    });
-    const hide = node('button', job.hidden ? '恢复到清单' : '不需要，隐藏');
-    hide.className = 'quiet';
-    hide.setAttribute('aria-label', (job.hidden ? '恢复 ' : '隐藏 ') + job.company + ' · ' + job.title);
-    hide.addEventListener('click', () => {
-      if ($('#job-form').elements.id.value === job.id && !allowJobSwitch()) return;
-      action('#job-list-status', async () => {
-        const saved = await api('/api/jobs/' + job.id + '/visibility', {
-          method: 'PUT',
-          value: { hidden: !job.hidden }
-        });
-        jobs = jobs.map(row => (row.id === saved.id ? saved : row));
-        if ($('#job-form').elements.id.value === job.id) selectJob(null);
-        drawJobs();
-        drawRecommendations();
-        $('#job-list-status').textContent = saved.hidden
-          ? '已隐藏；可在“查看已隐藏”中恢复。投递记录保留。'
-          : '已恢复到机会清单。';
-      });
-    });
-    const row = node('div');
-    row.append(button);
-    const actions = node('div', '', 'actions');
-    actions.append(hide);
-    row.append(actions);
-    $('#jobs-list').append(row);
-  }
+  drawRecommendations();
 }
-$('#show-hidden-jobs').addEventListener('change', drawJobs);
+function setHidden(saved, hidden) {
+  if ($('#job-form').elements.id.value === saved.id && !allowJobSwitch()) return;
+  action('#job-list-status', async () => {
+    const result = await api('/api/jobs/' + saved.id + '/visibility', { method: 'PUT', value: { hidden } });
+    jobs = jobs.map(row => (row.id === result.id ? { ...result, submitted: row.submitted } : row));
+    if ($('#job-form').elements.id.value === result.id) selectJob(null);
+    drawJobs();
+    $('#job-list-status').textContent = hidden ? '已隐藏；可在“已隐藏”中恢复。投递记录保留。' : '已恢复到岗位列表。';
+  });
+}
 $('#back-school-jobs').addEventListener('click', () => {
   tab('school-jobs');
   action('#school-jobs-status', school.refreshOpportunities);
@@ -472,7 +416,7 @@ async function enter(session) {
       ]);
       if (captured !== epoch || !current()) return;
       jobs = rows;
-      drawJobs();
+      drawOnboarding({ prepared: jobs.length > 0 });
       fileTrashMode = false;
       drawFiles(files);
       $('#clear-resume').hidden = !resume;
@@ -769,27 +713,22 @@ $('#job-form').addEventListener('submit', event => {
     draftMemo.set(saved.id);
   });
 });
-for (const formId of ['file-form', 'cover-file-form'])
-  $('#' + formId).addEventListener('submit', event => {
-    event.preventDefault();
-    action('#file-status', async () => {
-      const file = event.target.elements.file.files[0];
-      if (!file || file.size > 5 * 1024 * 1024) throw new Error('请选择不超过 5MB 的 PDF 或 DOCX');
-      await api('/api/files', {
-        method: 'POST',
-        file,
-        kind: event.target.id === 'cover-file-form' ? 'cover' : 'resume'
-      });
-      event.target.reset();
-      $('#file-status').textContent = '原件已保存';
-      try {
-        fileTrashMode = false;
-        drawFiles(await api('/api/files'));
-      } catch {
-        $('#file-status').textContent = '原件已保存，但列表刷新失败。请重新登录查看，不必重复上传。';
-      }
-    });
+$('#file-form').addEventListener('submit', event => {
+  event.preventDefault();
+  action('#file-status', async () => {
+    const file = event.target.elements.file.files[0];
+    if (!file || file.size > 5 * 1024 * 1024) throw new Error('请选择不超过 5MB 的 PDF 或 DOCX');
+    await api('/api/files', { method: 'POST', file, kind: 'resume' });
+    event.target.reset();
+    $('#file-status').textContent = '原件已保存';
+    try {
+      fileTrashMode = false;
+      drawFiles(await api('/api/files'));
+    } catch {
+      $('#file-status').textContent = '原件已保存，但列表刷新失败。请重新登录查看，不必重复上传。';
+    }
   });
+});
 $('#job-form').elements.jd.addEventListener('paste', event => {
   const pasted = event.clipboardData?.getData('text/plain') ?? '',
     clean = jdText(pasted);
@@ -797,10 +736,10 @@ $('#job-form').elements.jd.addEventListener('paste', event => {
   event.preventDefault();
   event.target.setRangeText(clean, event.target.selectionStart, event.target.selectionEnd, 'end');
   event.target.dispatchEvent(new Event('input'));
-  $('#job-match').replaceChildren(node('p', '已去掉粘贴内容中的 HTML 标签；保存后重新计算匹配度', 'muted'));
+  $('#job-status').textContent = '已去掉粘贴内容中的 HTML 标签；保存后重新计算匹配度';
 });
 $('#job-form').elements.jd.addEventListener('input', () => {
-  $('#job-match').replaceChildren(node('p', 'JD 已修改；保存后重新计算匹配度', 'muted'));
+  $('#job-status').textContent = 'JD 已修改；保存后重新计算匹配度';
 });
 $('#new-job').addEventListener('click', () => {
   if (allowJobSwitch()) {
@@ -920,7 +859,7 @@ function matchView(match, job, { showScore = true } = {}) {
     box.append(choose);
   }
 
-  if (match.reason) box.append(node('p', match.reason, 'muted'));
+  if (match.reason && match.reason !== match.selection?.reason) box.append(node('p', match.reason, 'muted'));
   if (match.source)
     box.append(
       node(
@@ -948,13 +887,14 @@ function matchView(match, job, { showScore = true } = {}) {
 let returnTab = 'recommendations',
   returnPosition = 0,
   returnFocus = null;
-function openPreparation(job, from = 'recommendations') {
+function openPreparation(job, from = 'recommendations', { record = false } = {}) {
   returnPosition = window.scrollY;
   returnFocus = document.activeElement;
   returnTab = from;
   draftMemo.set(job.id);
   tab('jobs');
   selectJob(job);
+  if (record) return applications.openRecord();
   $('#job-detail').scrollIntoView({ block: 'start' });
   $('#selected-job-summary').focus();
 }
@@ -971,7 +911,34 @@ const discoveryFilters = mountFilters($('#discovery-filters'), () => {
   drawRecommendations();
 });
 const discoveryView = mountView($('#recommendations-list'), 'discovery', drawRecommendations);
-const savedFilters = mountFilters($('#saved-filters'), drawJobs, { publication: false });
+let listScope = 'all';
+function setListScope(scope) {
+  listScope = scope;
+  visibleRecommendations = 20;
+  for (const button of document.querySelectorAll('[data-scope]'))
+    button.setAttribute('aria-pressed', String(button.dataset.scope === scope));
+}
+for (const button of document.querySelectorAll('[data-scope]'))
+  button.addEventListener('click', () => {
+    setListScope(button.dataset.scope);
+    drawRecommendations();
+  });
+// Entries of the opportunity list: the posting to show, plus the saved copy it belongs to (if any).
+function listEntries() {
+  const discovered = new Map();
+  for (const job of recommendations) for (const id of job.draftIds || []) discovered.set(id, job);
+  const own = jobs.filter(job => !job.schoolId && !job.eligibilityExclusion),
+    entry = saved => ({ job: discovered.get(saved.id) || { ...saved, draftIds: [saved.id] }, saved });
+  if (listScope !== 'all') return own.filter(job => Boolean(job.hidden) === (listScope === 'hidden')).map(entry);
+  const saved = new Map(jobs.map(job => [job.id, job]));
+  return [
+    ...recommendations
+      .filter(job => !(job.draftIds || []).some(id => saved.get(id)?.hidden))
+      .map(job => ({ job, saved: job.draftIds?.length === 1 ? saved.get(job.draftIds[0]) : null })),
+    // Added by hand, or no longer in the public lists, and still to be submitted.
+    ...own.filter(job => !job.hidden && !job.submitted && !discovered.has(job.id)).map(entry)
+  ];
+}
 let discoveryRevision = 0,
   discoveryRunning = false;
 function showRefresh(data) {
@@ -1035,16 +1002,21 @@ function loadRecommendations(force = true) {
 async function readRecommendations(current) {
   const revision = ++recommendationRevision,
     captured = epoch;
-  const [data, exclusions] = await Promise.all([api('/api/recommendations'), api('/api/eligibility/exclusions')]);
+  const [data, exclusions, saved] = await Promise.all([
+    api('/api/recommendations'),
+    api('/api/eligibility/exclusions'),
+    api('/api/jobs')
+  ]);
   if (!current() || revision !== recommendationRevision || captured !== epoch) return;
   recommendations = data.jobs;
-  drawOnboarding({ catalogue: Boolean(data.finishedAt) || data.jobs.length > 0 });
+  jobs = saved;
+  drawOnboarding({ catalogue: Boolean(data.finishedAt) || data.jobs.length > 0, prepared: jobs.length > 0 });
   refreshBatch = data.refreshBatch || null;
   $('#recommendation-status').textContent = data.unsupportedType
-    ? '已保存的职位类型超出本期范围，请在求职偏好中重新选择。'
+    ? '以前保存的职位类型偏好不在支持范围内，因此没有结果。'
     : data.finishedAt
       ? `去重库 ${data.total ?? data.jobs.length} 条 · 截止与偏好筛选后 ${data.jobs.length} 条 · 最近刷新 ${new Date(data.finishedAt).toLocaleString()}`
-      : '尚未读取公开列表，点击“刷新公开来源”开始。';
+      : '尚未读取公开列表，点击“刷新岗位”开始。';
   $('#source-status').replaceChildren(
     ...data.sources.map(source =>
       node(
@@ -1068,15 +1040,16 @@ async function readRecommendations(current) {
 function drawRecommendations() {
   const rulesOpen = $('#discovery-rules')?.open || false;
   $('#recommendations-list').replaceChildren();
-  const candidates = recommendations.filter(
-    job => !jobs.some(saved => (job.draftIds || []).includes(saved.id) && saved.hidden)
-  );
   const now = Date.now(),
-    filters = { ...discoveryFilters(), now };
-  const available = orderDiscovery(
-    candidates.filter(job => matchesOpportunity(job, filters)),
-    now
-  );
+    filters = { ...discoveryFilters(), now },
+    entries = listEntries(),
+    candidates = entries.map(entry => entry.job),
+    matching = entries.filter(entry => matchesOpportunity(entry.job, filters));
+  let available = matching;
+  if (listScope === 'all') {
+    const byJob = new Map(matching.map(entry => [entry.job, entry]));
+    available = orderDiscovery([...byJob.keys()], now).map(job => byJob.get(job));
+  }
   const rules = node('details', '', 'discovery-rules');
   rules.id = 'discovery-rules';
   rules.open = rulesOpen;
@@ -1085,7 +1058,7 @@ function drawRecommendations() {
   $('#recommendations-list').append(
     node('p', `${available.length} 个机会 · 显示 ${Math.min(available.length, visibleRecommendations)} 个`, 'list-meta')
   );
-  if (refreshBatch) {
+  if (refreshBatch && listScope === 'all') {
     $('#recommendations-list').append(
       node(
         'p',
@@ -1108,152 +1081,164 @@ function drawRecommendations() {
     $('#recommendations-list').append(
       node(
         'p',
-        recommendations.length
+        entries.length
           ? '没有符合当前条件的职位。试试清空筛选，或允许保留未知条件。'
-          : '还没有可浏览的职位。点击刷新公开来源，或从学校列表开始。',
+          : {
+              all: '还没有可浏览的职位。点击“刷新岗位”，或从学校列表开始。',
+              saved: '还没有保存的岗位。打开或手动添加岗位后会出现在这里。',
+              hidden: '没有已隐藏的岗位。'
+            }[listScope],
         'empty'
       )
     );
-  for (const job of available.slice(0, visibleRecommendations)) {
-    const card = node('article', '', 'recommendation-card' + (job.hasSchool ? ' school-opportunity' : ''));
-    card.dataset.jobId = job.id;
-    const header = node('div', '', 'card-header');
-    header.append(node('span', job.company, 'company-name'));
-    const priority = discoveryBadge(job, now);
-    if (priority) header.append(priority);
-    card.append(
-      header,
-      node('h3', job.title),
-      node('p', job.location || '地点未知', 'card-location'),
-      factBadges(job),
-      publicationSummary(job),
-      deadlineSummary(job)
-    );
-    const score = node('div', '', 'card-resume-selection');
-    score.append(scoreRing(job.match?.score, ringContext(job.match)));
-    card.append(score);
-    if (job.hasSchool) {
-      const confirmed = (job.schoolSources || []).map(s => s.requirement).filter(r => r?.source === 'user');
-      const requirement = confirmed.length
-        ? new Set(confirmed.map(r => r.kind)).size === 1
-          ? confirmed[0]
-          : { kind: 'unknown' }
-        : schoolRequirement(
-            (job.schoolSources || []).map(s => s.row),
-            job
-          );
-      card.append(
-        node(
-          'p',
-          { both: '学校 Portal + 官网均需提交', portal_only: '仅学校 Portal 提交', unknown: '申请途径待确认' }[
-            requirement.kind
-          ],
-          'route-summary'
-        )
-      );
-    }
-    const detail = document.createElement('details');
-    detail.className = 'card-detail';
-    detail.append(
-      node('summary', '职位详情与匹配依据'),
-      publicationSummary(job, { detailed: true }),
-      freshnessSummary(job)
-    );
-    detail.append(node('p', `${job.workMode || '办公方式未知'} · ${job.salary || '薪资未披露'}`, 'muted'));
-    detail.append(
-      node(
-        'small',
-        `来源：${(job.sources || [job.source]).map(s => s.name).join(' / ')}${job.stale ? ' · 待核实更新' : ''}`
-      ),
-      matchView(job.match, job, { showScore: false }),
-      node('pre', job.jd || job.detailError || '暂无完整 JD')
-    );
-    if (job.hasPublic)
-      detail.append(
-        node(
-          'p',
-          '网络来源更新：' + (job.publicUpdated || '未知') + ' · ' + (job.stale ? '状态待核实' : '以官网当前状态为准')
-        )
-      );
-    for (const source of job.schoolSources || []) {
-      detail.append(
-        node(
-          'p',
-          `学校 ID ${source.schoolId} · 更新 ${new Date(source.updated).toLocaleString()} · 状态 ${source.row.sourceStatus || '未知'} · 截止 ${source.row.deadlineText || '未知'}`
-        )
-      );
-      detail.append(
-        node(
-          'p',
-          `${source.row.company} · ${source.row.title} · ${source.row.location || '地点未知'} · ${source.row.term || '学期未知'} · 官网编号 ${source.row.requisitionId || '未知'}`
-        )
-      );
-      if (source.conflicts.length)
-        detail.append(node('p', '已明确关联，但来源字段不同：' + source.conflicts.join(' / ')));
-      for (const [label, url] of [
-        ['学校原文', source.row.url],
-        ['学校提供的官网链接', source.row.externalUrl]
-      ])
-        if (safeHref(url)) {
-          const a = node('a', label);
-          a.href = safeHref(url);
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-          detail.append(a);
-        }
-    }
-    if (/remote/i.test(job.location)) detail.append(node('p', '远程地点来自招聘信息；加拿大工作资格需核实。', 'muted'));
-    const link = node('a', '官网申请 ↗'),
-      linkHref = safeHref(job.url);
-    if (linkHref) link.href = linkHref;
-    link.target = '_blank';
-    link.rel = 'noreferrer noopener';
-    link.className = 'button-link';
-    link.addEventListener('click', event => event.stopPropagation());
-    let savedJob = job.draftIds?.length === 1 ? jobs.find(row => job.draftIds.includes(row.id)) : null;
-    const prepare = node('button', savedJob ? '查看岗位' : '打开岗位');
-    prepare.type = 'button';
-    prepare.className = 'primary';
-    const submitted = node('button', '已投递？');
-    submitted.type = 'button';
-    submitted.className = 'quiet';
-    const status = node('p', '');
-    status.setAttribute('role', 'status');
-    status.setAttribute('aria-live', 'polite');
-    async function prepareHere(confirmResult = false) {
-      if (busy || !allowJobSwitch()) return;
-      await action(status, async () => {
-        if (!savedJob) savedJob = await api(`/api/recommendations/${job.id}/prepare`, { method: 'POST', value: {} });
-        else savedJob = await api('/api/jobs/' + savedJob.id);
-        jobs = [savedJob, ...jobs.filter(row => row.id !== savedJob.id)];
-        drawJobs();
-        prepare.textContent = '查看岗位';
-        status.textContent = '已打开岗位。';
-        openPreparation(savedJob);
-        if (confirmResult) $('#confirmation-form').scrollIntoView({ block: 'start' });
-      });
-    }
-    prepare.addEventListener('click', () => prepareHere());
-    submitted.addEventListener('click', () => prepareHere(true));
-    const actions = node('div', '', 'card-actions');
-    actions.append(prepare);
-    if (job.url) actions.append(link);
-    const copy = node('button', '复制给 Claude');
-    copy.type = 'button';
-    copy.className = 'quiet';
-    copy.addEventListener('click', () =>
-      action(status, async () => {
-        await copyText(claudeBrief(job));
-        status.textContent = job.jd?.trim() ? '已复制公司、职位、链接和 JD。' : '已复制公司、职位和链接；这条没有 JD。';
-      })
-    );
-    actions.append(copy);
-    detail.append(submitted);
-    card.append(detail, actions, status);
-    $('#recommendations-list').append(card);
-  }
+  for (const { job, saved } of available.slice(0, visibleRecommendations))
+    $('#recommendations-list').append(opportunityCard(job, saved, now));
   discoveryView();
   $('#more-recommendations').hidden = available.length <= visibleRecommendations;
+}
+function opportunityCard(job, savedJob, now) {
+  const card = node('article', '', 'recommendation-card' + (job.hasSchool ? ' school-opportunity' : ''));
+  card.dataset.jobId = job.id;
+  const header = node('div', '', 'card-header');
+  header.append(node('span', job.company, 'company-name'));
+  const priority = discoveryBadge(job, now);
+  if (priority) header.append(priority);
+  if (savedJob?.submitted) header.append(node('strong', '已投递', 'discovery-priority priority-recent'));
+  card.append(
+    header,
+    node('h3', job.title),
+    node('p', job.location || '地点未知', 'card-location'),
+    factBadges(job),
+    publicationSummary(job),
+    deadlineSummary(job)
+  );
+  const score = node('div', '', 'card-resume-selection');
+  score.append(scoreRing(job.match?.score, ringContext(job.match)));
+  card.append(score);
+  if (job.hasSchool) {
+    const confirmed = (job.schoolSources || []).map(s => s.requirement).filter(r => r?.source === 'user');
+    const requirement = confirmed.length
+      ? new Set(confirmed.map(r => r.kind)).size === 1
+        ? confirmed[0]
+        : { kind: 'unknown' }
+      : schoolRequirement(
+          (job.schoolSources || []).map(s => s.row),
+          job
+        );
+    card.append(
+      node(
+        'p',
+        { both: '学校 Portal + 官网均需提交', portal_only: '仅学校 Portal 提交', unknown: '申请途径待确认' }[
+          requirement.kind
+        ],
+        'route-summary'
+      )
+    );
+  }
+  const detail = document.createElement('details');
+  detail.className = 'card-detail';
+  detail.append(
+    node('summary', '职位详情与匹配依据'),
+    publicationSummary(job, { detailed: true }),
+    freshnessSummary(job)
+  );
+  detail.append(node('p', `${job.workMode || '办公方式未知'} · ${job.salary || '薪资未披露'}`, 'muted'));
+  detail.append(
+    node(
+      'small',
+      `来源：${(job.sources || [job.source || { name: '手动添加' }]).map(s => s.name).join(' / ')}${job.stale ? ' · 待核实更新' : ''}`
+    ),
+    matchView(job.match, job, { showScore: false }),
+    node('pre', job.jd || job.detailError || '暂无完整 JD')
+  );
+  if (job.hasPublic)
+    detail.append(
+      node(
+        'p',
+        '网络来源更新：' + (job.publicUpdated || '未知') + ' · ' + (job.stale ? '状态待核实' : '以官网当前状态为准')
+      )
+    );
+  for (const source of job.schoolSources || []) {
+    detail.append(
+      node(
+        'p',
+        `学校 ID ${source.schoolId} · 更新 ${new Date(source.updated).toLocaleString()} · 状态 ${source.row.sourceStatus || '未知'} · 截止 ${source.row.deadlineText || '未知'}`
+      )
+    );
+    detail.append(
+      node(
+        'p',
+        `${source.row.company} · ${source.row.title} · ${source.row.location || '地点未知'} · ${source.row.term || '学期未知'} · 官网编号 ${source.row.requisitionId || '未知'}`
+      )
+    );
+    if (source.conflicts.length)
+      detail.append(node('p', '已明确关联，但来源字段不同：' + source.conflicts.join(' / ')));
+    for (const [label, url] of [
+      ['学校原文', source.row.url],
+      ['学校提供的官网链接', source.row.externalUrl]
+    ])
+      if (safeHref(url)) {
+        const a = node('a', label);
+        a.href = safeHref(url);
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        detail.append(a);
+      }
+  }
+  if (/remote/i.test(job.location)) detail.append(node('p', '远程地点来自招聘信息；加拿大工作资格需核实。', 'muted'));
+  const link = node('a', '官网申请 ↗'),
+    linkHref = safeHref(job.url);
+  if (linkHref) link.href = linkHref;
+  link.target = '_blank';
+  link.rel = 'noreferrer noopener';
+  link.className = 'button-link';
+  link.addEventListener('click', event => event.stopPropagation());
+  const prepare = node('button', savedJob ? '查看岗位' : '打开岗位');
+  prepare.type = 'button';
+  prepare.className = 'primary';
+  const submitted = node('button', '已投递？');
+  submitted.type = 'button';
+  submitted.className = 'quiet';
+  const status = node('p', '');
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  async function prepareHere(record = false) {
+    if (busy || !allowJobSwitch()) return;
+    await action(status, async () => {
+      if (!savedJob) savedJob = await api(`/api/recommendations/${job.id}/prepare`, { method: 'POST', value: {} });
+      else savedJob = await api('/api/jobs/' + savedJob.id);
+      jobs = [savedJob, ...jobs.filter(row => row.id !== savedJob.id)];
+      drawJobs();
+      prepare.textContent = '查看岗位';
+      status.textContent = '已打开岗位。';
+      openPreparation(savedJob, 'recommendations', { record });
+    });
+  }
+  prepare.addEventListener('click', () => prepareHere());
+  submitted.addEventListener('click', () => prepareHere(true));
+  const actions = node('div', '', 'card-actions');
+  actions.append(prepare);
+  if (job.url) actions.append(link);
+  const copy = node('button', '复制给 Claude');
+  copy.type = 'button';
+  copy.className = 'quiet';
+  copy.addEventListener('click', () =>
+    action(status, async () => {
+      await copyText(claudeBrief(job));
+      status.textContent = job.jd?.trim() ? '已复制公司、职位、链接和 JD。' : '已复制公司、职位和链接；这条没有 JD。';
+    })
+  );
+  actions.append(copy);
+  if (!savedJob?.submitted) actions.append(submitted);
+  if (savedJob && listScope !== 'all') {
+    const hide = node('button', savedJob.hidden ? '恢复' : '隐藏', 'quiet');
+    hide.type = 'button';
+    hide.setAttribute('aria-label', `${hide.textContent} ${job.company} · ${job.title}`);
+    hide.addEventListener('click', () => setHidden(savedJob, !savedJob.hidden));
+    actions.append(hide);
+  }
+  card.append(detail, actions, status);
+  return card;
 }
 async function showResumeBindings() {
   const ticket = epoch;
@@ -1364,13 +1349,8 @@ async function refreshAssessment() {
 
   jobs = await api('/api/jobs');
   drawJobs();
-  // Keep every unsaved form value; only refresh its saved assessment.
   const current = jobs.find(job => job.id === $('#job-form').elements.id.value);
-  $('#job-match').replaceChildren(
-    $('#job-form').elements.jd.value !== (current?.jd ?? '')
-      ? node('p', 'JD 已修改；保存后重新计算匹配度', 'muted')
-      : matchView(current?.match, current)
-  );
+  if (current) $('#job-match').replaceChildren(matchView(current.match, current));
   await loadRecommendations();
   await applications.refresh();
   await applications.records();

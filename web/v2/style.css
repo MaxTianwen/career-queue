@@ -395,15 +395,13 @@ details[open] > summary {
 }
 .source-panel,
 .school-import,
-#drafts-panel,
 #school-tab {
   padding: 6px 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   background: transparent;
 }
-.source-panel,
-#drafts-panel {
+.source-panel {
   margin-top: 32px;
 }
 .source-panel details {
@@ -717,33 +715,27 @@ details[open] > summary {
 .list-heading h2 {
   margin: 0;
 }
-#jobs-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: 20px;
-}
-.job-card {
-  width: 100%;
-  display: block;
-  text-align: left;
-  padding: 20px;
-  border-color: var(--line);
+#job-jd {
+  margin: 0;
+  max-height: 60vh;
+  overflow: auto;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
+  font: inherit;
 }
-.job-card strong,
-.job-card small {
-  display: block;
+
+.view-switch.list-scope {
+  margin: 0 0 12px;
 }
-.job-card strong {
-  font-size: 1.125rem;
-  margin: 8px 0;
+.filter-reset {
+  white-space: nowrap;
 }
-.job-card[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+#job-overview .actions > * {
+  margin: 0;
 }
-#jobs-list .actions {
-  margin-top: 10px;
+/* Clears the sticky back button when jumping to the form. */
+#record-details {
+  scroll-margin-top: 72px;
 }
 .preparation-workspace {
   max-width: 960px;

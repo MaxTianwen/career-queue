@@ -95,7 +95,8 @@ export function applicationWorkspace({
     state = null,
     revision = 0,
     requestId = 0,
-    schoolContext = null;
+    schoolContext = null,
+    recordWanted = false;
   let displayStorage;
   try {
     displayStorage = globalThis.localStorage;
@@ -164,7 +165,16 @@ export function applicationWorkspace({
       picker.value = '';
       dirty.add('confirmation-form');
     });
+  // The form is disabled until the posting's records load, so an early request waits for refresh().
+  function openRecord() {
+    recordWanted = !state;
+    $('#record-details').open = true;
+    $('#record-details').scrollIntoView({ block: 'start' });
+    if (state) confirmation.elements.channel.focus({ preventScroll: true });
+  }
+  $('#open-record').addEventListener('click', openRecord);
   function reset(id) {
+    recordWanted = false;
     revision++;
     jobId = id;
     state = null;
@@ -175,7 +185,7 @@ export function applicationWorkspace({
     confirmation.elements.date.value = localDate();
     for (const status of ['confirmation-status', 'copy-status', 'submission-school-context'])
       $('#' + status).textContent = '';
-    $('#channel-details').open = false;
+    $('#channel-details').open = $('#record-details').open = false;
     $('#application-panel').hidden = !id;
     $('#application-fields').disabled = true;
     $('#submission-history').replaceChildren();
@@ -211,6 +221,7 @@ export function applicationWorkspace({
     $('#application-status').textContent = submissionSummary(state.submissions);
     $('#application-fields').disabled = false;
     drawHistory();
+    if (recordWanted) openRecord();
   }
   function drawHistory() {
     const host = $('#submission-history');
@@ -232,7 +243,7 @@ export function applicationWorkspace({
       await copyText(claudeBrief(state.job));
       $('#copy-status').textContent = state.job.jd.trim()
         ? '已复制公司、职位、链接和完整 JD，可直接粘贴给 Claude。'
-        : '已复制公司、职位和链接；这个岗位还没有保存 JD，建议先在上方补充。';
+        : '已复制公司、职位和链接；这个岗位还没有保存 JD，建议先在下方补充。';
     })
   );
   function confirmationControls(container, target, record, school) {
@@ -621,6 +632,7 @@ export function applicationWorkspace({
     reset,
     refresh,
     records,
+    openRecord,
     dirty: () => dirty.size > 0,
     clear: () => {
       reset(null);

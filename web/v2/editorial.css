@@ -250,8 +250,7 @@ nav button svg {
   min-height: auto;
   box-shadow: none;
 }
-#school-filters,
-#saved-filters {
+#school-filters {
   border-top: 1px solid var(--accent-line);
   border-radius: 16px;
   margin: 16px 0;
@@ -479,9 +478,9 @@ nav button svg {
   font-size: 15px;
 }
 .card-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
   margin-top: auto;
   padding-top: 14px;
@@ -495,8 +494,10 @@ nav button svg {
   border-radius: 9px;
 }
 .card-actions .primary {
-  flex: 1 0 110px;
   white-space: nowrap;
+}
+.card-actions > :only-child {
+  grid-column: 1/-1;
 }
 .card-actions .button-link {
   border-color: var(--control);
@@ -504,11 +505,9 @@ nav button svg {
   color: var(--accent);
 }
 .card-actions .quiet {
-  flex-basis: 100%;
-  font-size: 13px;
-  min-height: 36px;
+  font-size: 14px;
   padding: 6px;
-  justify-content: flex-end;
+  justify-content: center;
 }
 .opportunity-grid.table-view {
   display: block;
@@ -599,9 +598,6 @@ nav button svg {
 .opportunity-table .card-actions {
   border: 0;
   padding: 0;
-}
-.opportunity-table .card-actions .primary {
-  flex: 1 0 110px;
 }
 .opportunity-table .card-detail {
   margin-bottom: 10px;
@@ -846,10 +842,6 @@ body.signed-in > footer {
   .recommendation-card.school-opportunity {
     padding-top: 19px;
   }
-  .card-actions {
-    flex-direction: row;
-    align-items: center;
-  }
   .auth-layout {
     grid-template-columns: 1fr;
     gap: 24px;
@@ -1084,11 +1076,6 @@ body.signed-in > footer {
 }
 
 /* File purpose and application display share the existing card controls. */
-.file-upload-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-}
 .file-group {
   margin-block: 1.5rem;
 }
@@ -1121,9 +1108,6 @@ body.signed-in > footer {
   overflow-wrap: anywhere;
 }
 @media (max-width: 650px) {
-  .file-upload-grid {
-    grid-template-columns: 1fr;
-  }
   .discovery-toolbar {
     flex-wrap: wrap;
   }
@@ -1797,8 +1781,8 @@ body.signed-in > footer {
   }
   .opportunity-filters > .filter-reset,
   #school-filters > .filter-reset {
+    grid-column: 1/-1;
     max-width: 100%;
-    white-space: normal;
   }
 }
 .opportunity-filters > .opportunity-year-scope {
