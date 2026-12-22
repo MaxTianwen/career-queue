@@ -1,4 +1,5 @@
 import { EMPLOYER_SOURCES, readEmployerBoard } from './discovery-sources.mjs';
+import { nextRateLimit } from './detail-retry.mjs';
 import { workdayUrl } from './workday.mjs';
 
 // Employer boards are learned from links the public index has already published for
@@ -75,7 +76,12 @@ async function workdayPage(source, body, fetchImpl) {
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
   });
-  if (!response.ok) throw new Error(`公开列表 HTTP ${response.status}`);
+  if (!response.ok)
+    throw Object.assign(new Error(`公开列表 HTTP ${response.status}`), {
+      status: response.status,
+      receivedAt: Date.now(),
+      retryAfter: response.headers?.get?.('retry-after') || null
+    });
   const text = await response.text();
   if (text.length > 2_000_000) throw new Error('公开列表响应过大');
   const data = JSON.parse(text);
@@ -174,16 +180,20 @@ export async function readWorkdayBoard(
   } catch (error) {
     result.status = result.pages ? 'partial' : 'failed';
     result.error = error.message;
+    if (error.status === 429) result.rateLimit = error;
   }
   return result;
 }
 
 const lastRead = new Map();
+const STOP_AFTER = 5;
 // One composite source: every learned board, a few at a time, each re-read at most every `maxAgeMs`.
+// `pauses` remembers which Workday employers answered HTTP 429 and until when to leave them alone. Employers
+// that still answer are read first; after STOP_AFTER refusals in a row the rest wait for a later refresh.
 export async function readEmployerBoards(
   registry,
   fetchImpl = fetch,
-  { concurrency = 6, maxAgeMs = 6 * 3600000, now = Date.now(), cache = lastRead } = {}
+  { concurrency = 6, maxAgeMs = 6 * 3600000, now = Date.now(), cache = lastRead, pauses: earlier = {} } = {}
 ) {
   const totals = {
     status: 'complete',
@@ -194,8 +204,15 @@ export async function readEmployerBoards(
     failed: 0,
     failedBoards: [],
     reused: 0,
+    limited: 0,
     error: null
   };
+  const pauses = { ...earlier };
+  // Not paused first, then the ones left alone the longest.
+  const queue = [...registry].sort((a, b) => (pauses[a.id]?.lastAttemptAt || 0) - (pauses[b.id]?.lastAttemptAt || 0));
+  let refusals = 0;
+  const leaveAlone = source =>
+    source.type === 'workday' && (refusals >= STOP_AFTER || pauses[source.id]?.nextRetryAt > now);
   let cursor = 0;
   // One employer can expose the same Workday posting on several sites (e.g. External and Campus).
   const seen = new Set();
@@ -206,13 +223,16 @@ export async function readEmployerBoards(
     return m ? `workday:${m[1]}${m[2]}`.toLowerCase() : job.url;
   };
   async function worker() {
-    while (cursor < registry.length) {
-      const source = registry[cursor++];
+    while (cursor < queue.length) {
+      const source = queue[cursor++];
       const prior = cache.get(source.id);
       let result;
       if (prior && now - prior.at < maxAgeMs) {
         result = prior.result;
         totals.reused++;
+      } else if (leaveAlone(source)) {
+        result = { status: 'failed' };
+        totals.limited++;
       } else {
         result =
           source.type === 'workday'
@@ -222,6 +242,14 @@ export async function readEmployerBoards(
                 fetchImpl
               );
         if (result.status !== 'failed') cache.set(source.id, { at: now, result });
+        if (result.rateLimit) {
+          refusals++;
+          totals.limited++;
+          pauses[source.id] = nextRateLimit(result.rateLimit, pauses[source.id], now);
+        } else if (source.type === 'workday' && result.status !== 'failed') {
+          refusals = 0;
+          delete pauses[source.id];
+        }
       }
       if (result.status === 'failed') {
         totals.failed++;
@@ -245,5 +273,5 @@ export async function readEmployerBoards(
     totals.status = totals.failed === registry.length ? 'failed' : 'partial';
     totals.error = `${totals.failed} / ${registry.length} 个招聘板暂时不可读`;
   }
-  return totals;
+  return { ...totals, pauses };
 }

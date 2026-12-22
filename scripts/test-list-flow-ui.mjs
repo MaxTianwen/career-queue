@@ -27,7 +27,26 @@ const jobs = ['Software', 'Analytics'].map((name, i) => ({
   postedAt: new Date().toISOString()
 }));
 
+// Added near the end: the employer page could not be read, and Workday is limiting reads.
+const unread = {
+  ...jobs[0],
+  id: '9'.padStart(64, '0'),
+  company: 'Synthetic Unread',
+  title: 'Unread Intern 2027',
+  url: 'https://example.test/jobs/unread',
+  jd: '',
+  detailError: '正文读取失败：来源返回 HTTP 429'
+};
+const limited = {
+  jobs: [...jobs, unread],
+  sources: [
+    { ...source, status: 'complete' },
+    { id: 'boards', name: 'Boards', status: 'partial', limitedBoards: 7, failedBoards: [] }
+  ]
+};
+
 for (const width of [1280, 390]) {
+  let found = { jobs, sources: [{ ...source, status: 'complete' }] };
   const database = resolve(out, `ui-${width}.sqlite`);
   const store = new WorkspaceStore(database);
   await store.createAdmin({ username: 'operator', password });
@@ -36,7 +55,7 @@ for (const width of [1280, 390]) {
   const server = await startWorkspace({
     port: 0,
     database,
-    discover: async () => ({ jobs, sources: [{ ...source, status: 'complete' }] })
+    discover: async () => found
   });
   const profile = await mkdtemp(resolve(out, `edge-${width}-`));
   const child = spawn(
@@ -229,6 +248,64 @@ for (const width of [1280, 390]) {
       'document.querySelectorAll("#files-tab input[type=file]").length===1 && !$("#files-list [data-kind=cover]")'
     );
     await capture('files');
+
+    // A posting without a description: say why, find it, paste the JD, get a duration.
+    await run('$("[data-tab=recommendations]").click();scope("all")');
+    await check('no notice while every source answers', '$("#source-notice").hidden');
+    found = limited;
+    const other = new WorkspaceStore(database);
+    other.saveCatalogue(limited);
+    other.close();
+    await run('$("#refresh-sources").click()');
+    await until('card("Unread") && !$("#source-notice").hidden');
+    await check('the notice counts the employers', '$("#source-notice").textContent.includes("7 家公司")');
+    await run('$("#missing-jd-toggle").click()');
+    await check(
+      'only postings without a JD are left',
+      'titles().split("|").every(t=>!t.startsWith("Analytics")) && !!card("Unread")'
+    );
+    await run(
+      'press(card("Unread"),"粘贴 JD");{const t=card("Unread").querySelector("textarea");t.value="<p>SQL and Python.</p><p>Duration: 8 months.</p>";t.dispatchEvent(new Event("input"));}scope("all")'
+    );
+    await until('card("Unread").querySelector("textarea")');
+    await check(
+      'unsaved text survives a redraw',
+      'card("Unread").querySelector("textarea").value.includes("Duration: 8 months")'
+    );
+    await capture('paste-jd');
+    await run('press(card("Unread"),"保存并评分")');
+    await until('$("#job-list-status").textContent.startsWith("已保存 Synthetic Unread")');
+    await idle();
+    await run('scope("saved")');
+    await check(
+      'the pasted JD is used and the button is gone',
+      'card("Unread").textContent.includes("SQL and Python.") && !card("Unread").textContent.includes("<p>") && /8\\s*个月/.test(card("Unread").textContent) && ![...card("Unread").querySelectorAll("button")].some(b=>b.textContent==="粘贴 JD")'
+    );
+    await capture('pasted');
+
+    // The same form inside the table view.
+    await run(
+      '[...document.querySelectorAll("#recommendations-tab .list-controls button")].find(b=>b.textContent==="表格").click();scope("all")'
+    );
+    found = {
+      ...limited,
+      jobs: [
+        ...limited.jobs,
+        { ...unread, id: '8'.padStart(64, '0'), title: 'Table Intern 2027', url: unread.url + '-2' }
+      ]
+    };
+    const again = new WorkspaceStore(database);
+    again.saveCatalogue(found);
+    again.close();
+    await send('Page.reload');
+    await until('document.readyState==="complete" && !!document.querySelector(".opportunity-table")');
+    await run(
+      '{const row=[...document.querySelectorAll(".opportunity-table [data-job-id]")].find(r=>r.textContent.includes("Table Intern"));[...row.querySelectorAll("button")].find(b=>b.textContent==="粘贴 JD").click();}0'
+    );
+    await check(
+      'the form opens inside the table row',
+      '!!document.querySelector(".opportunity-table td .paste-jd textarea")'
+    );
   } finally {
     await writeFile(resolve(out, `result-${width}.json`), JSON.stringify({ width, checks }, null, 2));
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ id: 2147483647, method: 'Browser.close' }));

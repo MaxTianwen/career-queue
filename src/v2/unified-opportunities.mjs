@@ -1,4 +1,7 @@
+import { extractDeadline } from '../deadlines.mjs';
+import { durationFacts } from '../duration-facts.mjs';
 import { jobCategory } from '../job-category.mjs';
+import { explicitJobRequirements } from '../job-requirements.mjs';
 import { opportunityFacts } from '../../web/v2/opportunity.js';
 import { createHash } from 'node:crypto';
 import { postingUrl } from '../posting-url.mjs';
@@ -177,6 +180,15 @@ export function collapseSamePostings(jobs) {
     return { ...keep, sources, aliasUrls };
   });
 }
+// A public posting whose page could not be read uses the JD pasted into its saved copy. Once the
+// employer's own text can be read again, that text wins.
+function withPastedJd(job, savedById) {
+  if (!job.hasPublic || job.jd?.trim() || job.draftIds.length !== 1) return job;
+  const jd = savedById.get(job.draftIds[0])?.jd;
+  if (!jd?.trim()) return job;
+  const filled = explicitJobRequirements({ ...job, jd, fullJd: true, jdCompleteness: 'pasted' });
+  return { ...filled, ...extractDeadline(filled), durationInfo: durationFacts(filled) };
+}
 const postingKey = job =>
   companyKey(job.company) && titleKey(job.title) ? companyKey(job.company) + '|' + titleKey(job.title) : '';
 // Personal read projection only: never copy a school's private rows into the global catalogue.
@@ -277,5 +289,9 @@ export function unifiedOpportunities(owner, catalogue, schools, saved) {
     job.schoolSources.push(evidence);
     if (item.jobId && !job.draftIds.includes(item.jobId)) job.draftIds.unshift(item.jobId);
   }
-  return result.map(job => ({ ...job, jobCategory: jobCategory(job) }));
+  const savedById = new Map(saved.map(s => [s.id, s]));
+  return result.map(job => {
+    const full = withPastedJd(job, savedById);
+    return { ...full, jobCategory: jobCategory(full) };
+  });
 }

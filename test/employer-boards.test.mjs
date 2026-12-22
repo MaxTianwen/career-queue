@@ -245,3 +245,76 @@ test('catalogue feeds the index registry to the boards source and reads a shared
   assert.ok(detailReads <= 2);
   assert.equal(result.sources.find(s => s.id === 'boards').name, '雇主招聘板直读（1 个）');
 });
+
+test('Workday employers that answer 429 are left alone separately, and refusals in a row end the round', async () => {
+  const names = Array.from({ length: 12 }, (_, i) => 'e' + String(i).padStart(2, '0'));
+  const registry = names.map(name => ({
+    id: 'board:workday:' + name,
+    name,
+    type: 'workday',
+    tenant: name,
+    site: name,
+    base: `https://${name}.wd1.myworkdayjobs.com/${name}`,
+    url: `https://${name}.wd1.myworkdayjobs.com/${name}`
+  }));
+  let calls = [];
+  const fetchImpl = async url => {
+    const name = new URL(url).hostname.split('.')[0];
+    calls.push(name);
+    if (name !== 'e11') return { ok: false, status: 429, text: async () => '' };
+    return response({ jobPostings: [posting('/job/X/Data-Intern_R1', 'Data Intern')] });
+  };
+  const run = (pauses, at) =>
+    readEmployerBoards(registry, fetchImpl, { cache: new Map(), now: at, pauses, concurrency: 1 });
+  const start = Date.now();
+  const first = await run({}, start);
+  assert.deepEqual(calls, names.slice(0, 5), 'five refusals in a row stop the round');
+  assert.equal(first.failed, 12);
+  assert.equal(first.limited, 12);
+  assert.equal(Object.keys(first.pauses).length, 5);
+
+  calls = [];
+  const second = await run(first.pauses, start + 1000);
+  assert.deepEqual(calls, names.slice(5, 10), 'paused employers are not asked; others get their turn');
+  assert.equal(Object.keys(second.pauses).length, 10);
+
+  calls = [];
+  const third = await run(second.pauses, start + 2000);
+  assert.deepEqual([...new Set(calls)], ['e10', 'e11'], 'the employer that answers is read');
+  assert.equal(third.jobs.length, 1);
+  assert.equal(third.pauses['board:workday:e11'], undefined);
+
+  calls = [];
+  const later = await run(third.pauses, start + 3600000);
+  assert.equal(calls[0], 'e11', 'an employer that answered comes first');
+  assert.equal(later.pauses['board:workday:e00'].attempts, 2, 'the wait grows for a repeated refusal');
+});
+
+test('a refresh passes on and returns which employers asked to wait, also when the index is down', async () => {
+  const sources = [
+    { id: 'index', name: 'Index' },
+    { id: 'boards', name: 'Boards' }
+  ];
+  const pauses = { 'board:workday:a': { status: 429, attempts: 1, nextRetryAt: 5, lastAttemptAt: 1 } };
+  let given = null;
+  const result = await fetchCatalogue({
+    sources,
+    boardPauses: pauses,
+    readIndex: async () => ({ jobs: [], registry: [{}], status: 'complete' }),
+    readBoards: async (_registry, _fetch, options) => {
+      given = options.pauses;
+      return { jobs: [], status: 'partial', limited: 3, failedBoards: ['x'], pauses: { b: 1 } };
+    }
+  });
+  assert.equal(given, pauses);
+  assert.deepEqual(result.boardPauses, { b: 1 });
+  assert.equal(result.sources.find(s => s.id === 'boards').limitedBoards, 3);
+  const down = await fetchCatalogue({
+    sources,
+    boardPauses: pauses,
+    readIndex: async () => {
+      throw new Error('down');
+    }
+  });
+  assert.deepEqual(down.boardPauses, pauses);
+});

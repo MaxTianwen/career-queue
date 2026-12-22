@@ -22,6 +22,7 @@ const modules = [
   'opportunity-view.js',
   'opportunity.js',
   'page-stability.js',
+  'paste-jd.js',
   'refresh-controller.js',
   'requirements.js',
   'resume.js',

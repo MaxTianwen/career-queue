@@ -466,6 +466,15 @@ details[open] > summary {
   color: #525967;
   background: #eef0f3;
 }
+.paste-jd {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.paste-jd textarea {
+  width: 100%;
+  resize: vertical;
+}
 .card-detail {
   border-top: 0;
 }
