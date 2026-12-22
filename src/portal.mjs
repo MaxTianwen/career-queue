@@ -1,6 +1,6 @@
 import { placementOptions, placementTermText } from './placement-options.mjs';
 import { createHash } from 'node:crypto';
-import { canonicalUrl } from './core.mjs';
+import { canonicalUrl } from './canonical-url.mjs';
 import { schoolDeadline } from './portal-paste.mjs';
 
 const norm = value =>

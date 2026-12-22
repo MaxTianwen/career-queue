@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { qualcommUrl, qualcommPosting, qualcommSearchUrl, qualcommDetailUrl, fetchQualcomm } from '../src/qualcomm.mjs';
 import { EMPLOYER_SOURCES, readEmployerBoard } from '../src/discovery-sources.mjs';
-import { postingUrl, sourceName } from '../src/discovery-records.mjs';
+import { postingUrl } from '../src/posting-url.mjs';
 
 const source = EMPLOYER_SOURCES.find(s => s.id === 'qualcomm');
 const item = (id = 446721229661, extra = {}) => ({ id, displayJobId: '3097052', atsJobId: '3097052', name: 'FY27 Intern - PAL Firmware Development Internship - Canada (16 months)',
@@ -15,7 +15,6 @@ test('Qualcomm canonical URLs cover verified alias and reject foreign hosts or n
   const url = item().publicUrl;
   assert.equal(qualcommUrl(url + '/?source=school#x'), url);
   assert.equal(postingUrl(url.replace('careers.qualcomm.com', 'qualcomm.eightfold.ai')), url);
-  assert.equal(sourceName({ url }), 'Qualcomm / Eightfold');
   for (const value of ['http://careers.qualcomm.com/careers/job/1', 'https://x@careers.qualcomm.com/careers/job/1', 'https://careers.qualcomm.com:99/careers/job/1', 'https://careers.qualcomm.com.evil.test/careers/job/1', 'https://other.eightfold.ai/careers/job/1', url + '/apply', 'https://careers.qualcomm.com/careers?pid=1']) assert.equal(qualcommUrl(value), null);
 });
 

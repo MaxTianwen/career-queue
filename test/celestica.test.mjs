@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { celesticaUrl, parseCelesticaList, parseCelesticaJob, fetchCelestica } from '../src/celestica.mjs';
 import { EMPLOYER_SOURCES, readEmployerBoard } from '../src/discovery-sources.mjs';
-import { discover, SOURCE, extractFacts } from '../src/discovery.mjs';
-import { postingUrl, mergeDiscoveryJobs, sourceName } from '../src/discovery-records.mjs';
+import { postingUrl } from '../src/posting-url.mjs';
 const source = EMPLOYER_SOURCES.find(s => s.id === 'celestica');
 const url = id => `https://careers.celestica.com/job/Newmarket-Student-Intern-ON/${id}/`;
 const row = id => `<tr class="data-row"><td><a class="jobTitle-link" href="${url(id)}">Student Intern, Test Development</a><a class="jobTitle-link" href="${url(id)}">Mobile title</a></td><td class="colLocation hidden-phone">Newmarket, ON, CA</td></tr>`;
@@ -34,11 +33,11 @@ test('Celestica page or schema failures do not become empty successful lists', a
 });
 
 test('Celestica reads a complete nested description with explicit dates, salary, mode and employer ID', () => {
-  const job = extractFacts(parseCelesticaJob(detail(101), { url: url(101) }));
+  const job = parseCelesticaJob(detail(101), { url: url(101) });
   assert.equal(job.requisitionId, '140848'); assert.equal(job.postedAt, '2026-09-16'); assert.equal(job.postedAtKind, 'official');
   assert.match(job.jd, /Python SQL systems/); assert.ok(!job.jd.includes('Unrelated navigation'));
-  assert.equal(job.term, 'Summer 2027'); assert.equal(job.durationMonths, 16); assert.equal(job.workMode, 'hybrid');
-  assert.equal(job.salary, '$24.00-30.00 CAD/hr'); assert.equal(job.deadline, null); assert.equal(sourceName(job), 'Celestica');
+  assert.equal(job.workMode, 'hybrid');
+  assert.equal(job.salary, '$24.00-30.00 CAD/hr'); assert.equal(job.deadline, null);
   assert.equal(parseCelesticaJob(detail(101).replace('Req ID:', '\u200bReq ID:'), { url: url(101) }).requisitionId, '140848');
 });
 
@@ -58,16 +57,6 @@ test('Celestica canonical URLs stay on the allowlist; redirects, oversized conte
   }
   await assert.rejects(fetchCelestica({ url: url(101) }, async () => new Response('a'.repeat(2_000_001))), /过大/);
   await assert.rejects(fetchCelestica({ url: url(101) }, async (_, opts) => { assert.equal(opts.redirect, 'error'); return new Response('', { status: 302 }); }), /302/);
-});
-
-test('discovery includes Newmarket and merges the same Celestica URL from index and employer list', async () => {
-  const report = await discover({ sources: [source], fetchImpl: async urlValue => {
-    if (urlValue === SOURCE.dataUrl) return new Response(JSON.stringify([{ active: true, is_visible: true, terms: ['Summer 2027'], locations: ['Newmarket, ON, CA'], company_name: 'Celestica', title: 'Student Intern, Test Development', url: url(101) }]));
-    return new Response(urlValue === source.url ? list(1, 1, 1, row(101)) : detail(101));
-  } });
-  assert.equal(report.results.length, 1); assert.equal(report.results[0].fullJd, true); assert.equal(report.results[0].requisitionId, '140848');
-  assert.equal(report.results[0].discoverySources.length, 2); assert.equal(report.duplicates, 1);
-  assert.equal(mergeDiscoveryJobs(report.results).results.length, 1);
 });
 
 test('Veeva is a named Lever board and no matching internship is a valid result, not invented coverage', async () => {

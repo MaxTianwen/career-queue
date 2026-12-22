@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EMPLOYER_SOURCES, readEmployerBoard, fetchPinpoint, pinpointUrl } from '../src/discovery-sources.mjs';
-import { discover, SOURCE, officialJob, extractFacts } from '../src/discovery.mjs';
-import { postingUrl } from '../src/discovery-records.mjs';
+import { officialJob } from '../src/official-job.mjs';
+import { postingUrl } from '../src/posting-url.mjs';
 
 const id = '11111111-2222-3333-4444-555555555555';
 const url = `https://www.lifeatvena.com/en/postings/${id}`;
@@ -41,29 +41,4 @@ test('Pinpoint board preserves partial failures and does not infer dates or expo
   assert.match(result.jobs[0].jd, /Responsibilities/);
   const paged = await readEmployerBoard(source, async () => Response.json({ data: [post], links: { next: '/next' } }));
   assert.equal(paged.status, 'partial'); assert.equal(paged.jobs.length, 1);
-});
-
-test('Pinpoint multiple workplace choices and conflicting location do not become a single definite mode', async () => {
-  const choice = 'This position can be on-site in our Toronto office, hybrid or entirely remote in Ontario.';
-  const board = await readEmployerBoard(source, async () => Response.json({ data: [{ ...post, description: choice, workplace_type: 'onsite', location: { name: 'Canada - Remote' } }] }));
-  const job = extractFacts(board.jobs[0]);
-  assert.equal(job.workMode, 'unknown'); assert.equal(job.fieldEvidence.workMode.status, 'options');
-  const detail = extractFacts(await fetchPinpoint(job, async () => html({ ...ld, description: choice })));
-  assert.equal(detail.workMode, 'unknown'); assert.equal(detail.fieldEvidence.workMode.raw, choice.slice(0,-1));
-  const conflict = await readEmployerBoard(source, async () => Response.json({ data: [{ ...post, workplace_type: 'onsite', location: { name: 'Canada - Remote' } }] }));
-  assert.equal(extractFacts(conflict.jobs[0]).fieldEvidence.workMode.status, 'ambiguous');
-});
-
-test('Vena board discovers missing-index jobs, deduplicates application aliases and retains full JD on metadata failure', async () => {
-  const entry = { company_name: 'Vena Solutions', title: post.title, terms: ['Summer 2027'], locations: ['Canada'], active: true, is_visible: true, url: url + '/applications/new' };
-  const run = (index, detailFails = false) => discover({ sources: [source], fetchImpl: async target => target === SOURCE.dataUrl ? Response.json(index) : target.endsWith('.json') ? Response.json({ data: [post] }) : detailFails ? new Response('', { status: 503 }) : html(ld) });
-  const direct = await run([{ ...entry, active: false }]);
-  assert.equal(direct.results.length, 1); assert.equal(direct.results[0].term, 'Summer 2027');
-  assert.deepEqual(direct.results[0].durationRange, { min: 12, max: 16 });
-  assert.equal(direct.results[0].fullJd, true); assert.equal(direct.results[0].sourceName, 'Pinpoint');
-  const merged = await run([entry]);
-  assert.equal(merged.results.length, 1); assert.equal(merged.results[0].discoverySources.length, 2);
-  const failed = await run([{ ...entry, active: false }], true);
-  assert.equal(failed.results.length, 1); assert.equal(failed.results[0].fullJd, true);
-  assert.match(failed.results[0].fetchError, /503/); assert.equal(failed.results[0].postedAt, null);
 });

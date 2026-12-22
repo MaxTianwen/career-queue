@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { officialJob } from '../src/discovery.mjs';
+import { officialJob } from '../src/official-job.mjs';
 import { fetchVeevaPage } from '../src/veeva-page.mjs';
 
 const id = '85fe3393-f296-4463-88a2-5454c6ba334b';

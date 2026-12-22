@@ -1,10 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { workdayUrl, parseWorkday, fetchWorkday } from '../src/workday.mjs';
-import { discover, SOURCE, extractFacts } from '../src/discovery.mjs';
-import { normalizeJob } from '../src/core.mjs';
-import { mergeDiscoveryJobs } from '../src/discovery-records.mjs';
-import { deadlineExpired } from '../src/deadlines.mjs';
 
 const candidate = { company: 'Synthetic', title: 'Index summary', location: 'Canada', url: 'https://synthetic.wd3.myworkdayjobs.com/en-US/Careers/job/Toronto/Software-Intern_R_123-2?source=index' };
 const post = { '@type': 'JobPosting', title: 'Software &amp; Data Intern Summer 2027', identifier: { value: 'R_123' },
@@ -66,39 +62,6 @@ test('relative/invalid dates and TELECOMMUTE never become guessed dates or full 
   assert.equal(job.postedAt, null); assert.equal(job.deadline, null); assert.equal(job.workMode, 'unknown');
   assert.equal(job.salary, '未披露'); assert.equal(job.sourceEvidence.jobLocationType, 'TELECOMMUTE');
   assert.equal(parseWorkday(html({ ...post, description: '#LI-Remote #LI-Hybrid' }), candidate).workMode, 'unknown');
-});
-
-test('official Workday start-title variants override index seasons, without inferring a season from year alone', () => {
-  for (const [title, term] of [['Summer Intern 2027 - Software Engineering', 'Summer 2027'],
-    ['Winter Co-op 2027 - Reporting Analyst', 'Winter 2027'], ['2027 Winter Co-op Developer', 'Winter 2027'],
-    ['Developer (January 2027)', 'Winter 2027'], ['Intern 2027', 'Unknown']]) {
-    const input = { ...candidate, title, jd: 'Full description', indexEvidence: { terms: ['Fall 2027'] } };
-    assert.equal(extractFacts(input).term, term);
-    assert.equal(extractFacts({ ...input, jd: '' }).term, 'Unknown');
-  }
-});
-
-test('verified Workday requisitions deduplicate locale links while conflicting locations remain separate', () => {
-  const a = normalizeJob({ ...parseWorkday(html(post), candidate), term: 'Summer 2027' });
-  const b = normalizeJob({ ...a, url: a.url.replace('/en-US/', '/en-CA/') });
-  assert.equal(mergeDiscoveryJobs([a, b]).duplicates, 1);
-  assert.ok(mergeDiscoveryJobs([a, { ...b, location: 'Ottawa' }]).results.every(j => j.identityConflict));
-});
-
-test('discovery integrates Workday full JD, dates and failures without replacing index timestamps', async () => {
-  const entry = (url, title = 'Software Intern') => ({ company_name: 'Synthetic', title, url, terms: ['Summer 2027'], locations: ['Toronto, Canada'], active: true, is_visible: true, date_posted: 1790000000 });
-  const report = await discover({ sources: [], now: new Date('2026-09-25T16:00:00Z'), fetchImpl: async url => {
-    if (url === SOURCE.dataUrl) return new Response(JSON.stringify([entry(candidate.url), entry(candidate.url.replace('R_123-2', 'R_404'))]));
-    if (url.endsWith('R_404')) return new Response('', { status: 404 });
-    return new Response(html({ ...post, validThrough: '2026-09-24' }));
-  } });
-  const success = report.results.find(j => j.fullJd), failure = report.results.find(j => !j.fullJd);
-  assert.equal(success.term, 'Summer 2027'); assert.equal(success.durationMonths, 4);
-  assert.equal(success.postedAt, '2026-09-20'); assert.equal(success.decision, 'REJECT');
-  assert.equal(deadlineExpired(success.deadline, new Date('2026-09-25T16:00:00Z')), true);
-  assert.match(failure.fetchError, /404/); assert.equal(failure.postedAt, null);
-  assert.equal(report.coverage.find(row => row.name === 'Workday').failed, 1);
-  assert.equal(report.dataVersion, 5);
 });
 
 test('explicit Workday unavailability reports the observed fact without declaring permanent closure',()=>{

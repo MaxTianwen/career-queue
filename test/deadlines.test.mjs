@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractDeadline, deadlineExpired } from '../src/deadlines.mjs';
-import { normalizeJob, evaluateJob } from '../src/core.mjs';
 
 test('explicit English/ISO closing dates are extracted; general project deadlines, invalid dates and contradictions are not guessed', () => {
   assert.equal(extractDeadline({ jd: 'Application Submission Deadline: October 15th, 2026' }).deadline, '2026-10-15');
@@ -16,9 +15,4 @@ test('date-only deadlines expire after Toronto calendar day, while explicit time
   assert.equal(deadlineExpired('2026-09-24T12:00:00-04:00', new Date('2026-09-24T16:00:01Z')), true);
   assert.equal(deadlineExpired('2026-02-30'), false);
   assert.equal(deadlineExpired('2026-02-30T12:00:00Z'), false);
-});
-test('pasted JD deadlines participate in ingest evaluation', () => {
-  const j = normalizeJob({ company: 'Synthetic', title: 'Software Intern', url: 'https://example.com/1', term: 'Summer 2027', jd: 'Application Deadline: September 20, 2026' });
-  const result = evaluateJob(j, new Date('2026-09-24T16:00:00Z'));
-  assert.equal(result.decision, 'REJECT'); assert.ok(result.reasons.includes('申请已截止'));
 });

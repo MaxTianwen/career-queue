@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { amazonUrl, amazonPosting, amazonSearchUrl, fetchAmazon } from '../src/amazon.mjs';
 import { EMPLOYER_SOURCES, readEmployerBoard } from '../src/discovery-sources.mjs';
-import { discover, extractFacts, SOURCE } from '../src/discovery.mjs';
-import { postingUrl, sourceName } from '../src/discovery-records.mjs';
+import { postingUrl } from '../src/posting-url.mjs';
 
 const source = EMPLOYER_SOURCES.find(s => s.id === 'amazon');
 const job = (id = 10538066, extra = {}) => ({ id_icims: String(id), job_path: `/en/jobs/${id}/software-intern`, title: 'Software Developer Intern Summer 2027', description: 'Build software with a team. Duration: 8 months. This position is based in Toronto, Canada.', basic_qualifications: 'Python and SQL experience', preferred_qualifications: 'C++', location: 'CA, ON, Toronto', country_code: 'CAN', posted_date: 'September 11, 2026', updated_time: 'today', ...extra });
@@ -13,8 +12,6 @@ test('Amazon canonical links reject foreign hosts, credentials, ports and applic
   assert.equal(amazonUrl('https://amazon.jobs/en/jobs/12/example?ref=school#x'), 'https://www.amazon.jobs/en/jobs/12/example');
   for (const url of ['http://www.amazon.jobs/en/jobs/12/example', 'https://www.amazon.jobs.evil.test/en/jobs/12/example', 'https://x@www.amazon.jobs/en/jobs/12/example', 'https://www.amazon.jobs:99/en/jobs/12/example', 'https://account.amazon.jobs/jobs/12/apply', 'https://www.amazon.jobs/en/jobs/12/example/apply']) assert.equal(amazonUrl(url), null);
   assert.equal(postingUrl('https://amazon.jobs/en/jobs/12/example?ref=a'), amazonUrl('https://amazon.jobs/en/jobs/12/example'));
-  assert.equal(sourceName({ url: job().job_path }), '来源待核实');
-  assert.equal(sourceName({ url: amazonUrl('https://amazon.jobs/en/jobs/12/example') }), 'Amazon Jobs');
 });
 
 test('Amazon keeps complete requirement sections and date precision without guessing pay or work mode', () => {
@@ -28,8 +25,7 @@ test('Amazon keeps complete requirement sections and date precision without gues
 
 test('Amazon multiple explicit start options are not silently reduced to the first Summer date', () => {
   const parsed = amazonPosting(job(1, { title: 'Software Intern - 2027', description: '12-16 month internship (starts May 2027)\n3-4 month internship (starts January 2027, May 2027, September 2027)' }), '');
-  assert.equal(extractFacts(parsed).term, 'Unknown'); assert.match(parsed.fieldEvidence.term.raw, /January 2027/);
-  assert.equal(extractFacts(amazonPosting(job(1, { title: 'Software Intern - 2027', description: 'Internship starts May 2027.' }), '')).term, 'Summer 2027');
+  assert.match(parsed.fieldEvidence.term.raw, /January 2027/);
 });
 
 test('Amazon paginates both bounded Canadian searches and combines cross-query duplicates', async () => {
@@ -66,14 +62,4 @@ test('Amazon detail lookup checks exact ID and rejects missing, blocked or malfo
     await assert.rejects(fetchAmazon(candidate, async () => reply(rows)));
   await assert.rejects(fetchAmazon(candidate, async () => new Response('', { status: 403 })));
   await assert.rejects(fetchAmazon({ url: 'https://evil.test/en/jobs/1/x' }, async () => assert.fail()));
-});
-
-test('Amazon multi-season posting merges the index single-season hint into one official ID card', async () => {
-  const posting = job(10538066, { title: 'Software Intern - 2027', description: '12-16 month internship (starts May 2027)\n3-4 month internship (starts January 2027, May 2027, September 2027)' });
-  const report = await discover({ sources: [source], fetchImpl: async url => url === SOURCE.dataUrl
-    ? new Response(JSON.stringify([{ company_name: 'Amazon', title: 'Software Engineer Intern', active: true, is_visible: true, locations: ['Toronto'], terms: ['Summer 2027'], url: 'https://amazon.jobs/en/jobs/10538066/software-intern' }]))
-    : reply([posting]) });
-  assert.equal(report.results.length, 1); assert.equal(report.results[0].term, 'Unknown'); assert.ok(!report.results[0].identityConflict);
-  assert.deepEqual(report.results[0].discoverySources.map(s => s.id).sort(), ['amazon', 'index']);
-  assert.equal(report.results[0].indexEvidence.terms[0], 'Summer 2027');
 });

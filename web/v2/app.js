@@ -1,5 +1,6 @@
 import { accountPages } from './account.js';
 import { applicationWorkspace } from './application.js';
+import { applicationRecords } from './application-records.js';
 import { discoveryList } from './discovery.js';
 import { $ } from './dom.js';
 import { jobDetail } from './job-detail.js';
@@ -35,11 +36,13 @@ const discovery = discoveryList({
   loaded: catalogue => drawOnboarding({ catalogue, prepared: state.jobs.length > 0 })
 });
 const applications = applicationWorkspace({
-  api,
-  action,
-  readView,
   jobDirty: detail.dirty,
+  recordsChanged: () => records.load(),
+  corrected: (jobId, message) => records.changed(jobId, message)
+});
+const records = applicationRecords({
   downloadFile: resume.download,
+  submissionChanged: applications.refreshIf,
   chooseJob: id => {
     const job = state.jobs.find(job => job.id === id);
     if (job && detail.allowSwitch()) detail.open(job, 'applications');
@@ -80,7 +83,7 @@ async function assessmentChanged() {
   detail.refreshMatch();
   await discovery.load();
   await applications.refresh();
-  await applications.records();
+  await records.load();
 }
 // Drawn once all three facts are known, so a half-loaded page never flashes the checklist.
 const onboardingState = {};
@@ -130,7 +133,7 @@ function renderTab(name) {
 function readTab(name) {
   if (name === 'recommendations') void backgroundRead('#recommendation-status', () => discovery.load(false));
   if (name === 'school-jobs') void backgroundRead('#school-jobs-status', () => school.refreshOpportunities(false));
-  if (name === 'applications') void backgroundRead('#applications-status', () => applications.records(false));
+  if (name === 'applications') void backgroundRead('#applications-status', () => records.load(false));
 }
 const navigation = viewNavigation({
   render: renderTab,
@@ -163,7 +166,7 @@ function leave(message = '') {
   session.epoch++;
   Object.assign(session, { account: null, csrf: '' });
   Object.assign(state, { jobs: [], recommendations: [] });
-  for (const page of [discovery, applications, school, resume, detail]) page.clear();
+  for (const page of [discovery, applications, records, school, resume, detail]) page.clear();
   for (const key of Object.keys(onboardingState)) delete onboardingState[key];
   $('#onboarding').hidden = true;
   $('#workspace').hidden = true;

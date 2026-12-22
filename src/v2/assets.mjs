@@ -7,6 +7,7 @@ const modules = [
   'account.js',
   'app.js',
   'application-board.js',
+  'application-records.js',
   'application-table.js',
   'application-tracker.js',
   'application.js',
@@ -31,7 +32,9 @@ const modules = [
   'school-parts.js',
   'school.js',
   'session.js',
-  'state.js'
+  'state.js',
+  'submission-editor.js',
+  'submission-text.js'
 ].map(name => ['/' + name, [name, 'text/javascript']]);
 // Rules the server and the page share, so both read a posting the same way.
 const shared = [

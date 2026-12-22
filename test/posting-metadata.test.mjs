@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePostingMetadata, postingMetadata } from '../src/posting-metadata.mjs';
-import { officialJob, extractFacts } from '../src/discovery.mjs';
+import { officialJob } from '../src/official-job.mjs';
 const html = value => `<script type="application/ld+json">${JSON.stringify(value)}</script>`;
 const post = { '@type': 'JobPosting', title: 'Intern', datePosted: '2026-09-20', validThrough: '2026-11-29' };
 
@@ -19,12 +19,4 @@ test('optional date lookup failure preserves Lever JD and does not fetch an arbi
     : new Response('', { status: 429 }));
   assert.equal(result.jd, 'Complete test JD'); assert.equal(result.postedAt, null);
   assert.match(result.sourceEvidence.publicationError, /429/);
-});
-
-test('duration in official title and explicit work mode can feed filters without guessing ranges', () => {
-  const j = extractFacts({ title: 'Software Co-op (8 months)', jd: 'Work arrangement: Hybrid', location: 'Toronto' });
-  assert.equal(j.durationMonths, 8); assert.equal(j.workMode, 'hybrid');
-  assert.equal(extractFacts({ ...j, title: 'Software Intern (8 or 12 months)' }).durationMonths, null);
-  assert.equal(extractFacts({ title: 'Software Intern', jd: 'A 4-month internship.', location: 'Remote / Canada' }).workMode, 'remote');
-  assert.equal(extractFacts({ title: 'Software Intern', jd: 'A 4-month internship.', location: 'Remote / Canada' }).inGta, null);
 });

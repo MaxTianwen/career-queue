@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {submissionSummary} from '../web/v2/application.js';
+import {submissionSummary} from '../web/v2/submission-text.js';
 import {factsLabel} from '../web/v2/opportunity.js';
 test('school-imported unknown-date submission is not mislabeled as manual confirmation',()=>{
  const records=[{channel:'school',date:'',source:'school-portal'}],before=structuredClone(records);

@@ -4,7 +4,7 @@ import { mkdirSync, openSync, closeSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serviceMonitor, workspaceId } from '../src/background-services.mjs';
-import { atomicJson } from '../src/discovery-runner.mjs';
+import { atomicJson } from '../src/atomic-json.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const lock = createServer(socket => socket.destroy());
