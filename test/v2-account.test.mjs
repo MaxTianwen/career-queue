@@ -23,7 +23,6 @@ test('v2 local recovery retains role, registration, records and other account se
   const fresh=await f.store.authenticate({username:'alice',password:reset});
   assert.equal(fresh.user.role,'admin'); assert.equal(f.store.registrationOpen(),false);
   assert.deepEqual(f.store.job(f.a.user.id,job.id),job);
-  assert.ok(!f.store.exportData(f.a.user.id).account.password);
   await assert.rejects(recoverAccount({...f,username:'missing'}),/不存在/);
   assert.equal((await readdir(f.directory)).filter(p=>p.startsWith('recovery-')).length,1);
 });

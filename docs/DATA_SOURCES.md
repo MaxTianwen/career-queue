@@ -57,7 +57,7 @@ v1.4.9 当时未解决：Qualcomm 列表接入（现见上方 v1.4.10）；Veeva
 | 手动链接入口 | CLI `fetch-job` / 网页手动读取 | 当前仅 Greenhouse；不能因此认为自动发现也只有 Greenhouse。 |
 | Notion | `https://api.notion.com/v1` | 存 Queue、申请状态、JD 和材料；不是招聘数据源。 |
 
-实现位置：[discovery.mjs](../src/discovery.mjs)、[greenhouse.mjs](../src/greenhouse.mjs)、[posting-metadata.mjs](../src/posting-metadata.mjs)、[notion.mjs](../src/notion.mjs)。
+实现位置：[discovery.mjs](../src/discovery.mjs)、[greenhouse.mjs](../src/greenhouse.mjs)、[posting-metadata.mjs](../src/posting-metadata.mjs)。
 
 ## v1.2.1 首批主动发现源与实测
 

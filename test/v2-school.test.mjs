@@ -22,7 +22,7 @@ function fixture(t) {
 }
 
 test('v2 school preview retains requisitions and finds preference-hidden candidates without importing source statuses', t => {
-  const f = fixture(t); f.store.preferences(f.owner, { locations: 'Vancouver' });
+  const f = fixture(t); f.store.db.prepare('UPDATE users SET preferences=? WHERE id=?').run(JSON.stringify({ locations: 'Vancouver' }), f.owner);
   const text = paste(schoolRow()), result = f.store.schoolPreview(f.owner, text);
   assert.equal(f.job.requisitionId, raw.requisitionId); assert.equal(result.rows[0].row.sourceStatus, 'Applied');
   assert.equal(result.rows[0].row.deadline, '2026-10-31T23:59:00-04:00');
@@ -54,8 +54,8 @@ test('v2 unmatched school candidates stay private, unscored and without invented
   const { saved } = f.store.importSchool(f.owner, f.input(text, [{ index: 0, target: 'new' }]));
   const job = f.store.job(f.owner, saved[0].jobId);
   assert.equal(job.url, ''); assert.equal(job.jd, ''); assert.equal(f.store.application(f.owner, job.id).job.jd, '');
-  assert.deepEqual(f.store.schoolLinks(f.other), []); assert.deepEqual(f.store.exportData(f.other).schoolLinks, []);
-  assert.equal(f.store.exportData(f.owner).schoolLinks[0].row.sourceStatus, 'Applied');
+  assert.deepEqual(f.store.schoolLinks(f.other), []);
+  assert.equal(f.store.schoolLinks(f.owner)[0].row.sourceStatus, 'Applied');
 });
 
 test('v2 school imports reject stale previews and retries preserve the same saved IDs across restarts', t => {

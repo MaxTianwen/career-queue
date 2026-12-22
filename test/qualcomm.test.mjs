@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { qualcommUrl, qualcommPosting, qualcommSearchUrl, qualcommDetailUrl, fetchQualcomm } from '../src/qualcomm.mjs';
 import { EMPLOYER_SOURCES, readEmployerBoard } from '../src/discovery-sources.mjs';
 import { postingUrl, sourceName } from '../src/discovery-records.mjs';
-import { checkAvailability } from '../src/availability.mjs';
 
 const source = EMPLOYER_SOURCES.find(s => s.id === 'qualcomm');
 const item = (id = 446721229661, extra = {}) => ({ id, displayJobId: '3097052', atsJobId: '3097052', name: 'FY27 Intern - PAL Firmware Development Internship - Canada (16 months)',
@@ -61,16 +60,13 @@ test('Qualcomm enforces bounded pagination without claiming complete coverage', 
   assert.equal(result.status, 'partial'); assert.equal(result.pages, 20); assert.equal(result.jobs.length, 200);
 });
 
-test('Qualcomm exact detail rechecks reject different IDs, fallback and failed content without marking closed', async () => {
+test('Qualcomm exact detail rechecks reject different IDs, fallback and failed content', async () => {
   const candidate = { url: item().publicUrl, requisitionId: '3097052' };
-  const open = await checkAvailability(candidate, { fetchImpl: async url => { assert.equal(url, qualcommDetailUrl('446721229661')); return response(item()); } });
-  assert.equal(open.status, 'open'); assert.match(open.job.jd, /firmware/);
-  for (const data of [item(99), item(undefined, { displayJobId: '99', atsJobId: '99' }), item(undefined, { jobDescription: '' }), null]) {
-    const result = await checkAvailability(candidate, { fetchImpl: async url => url.includes('/api/') ? response(data) : new Response('<h1>Unavailable</h1>') });
-    assert.equal(result.status, 'unknown');
-  }
+  const open = await fetchQualcomm(candidate, async url => { assert.equal(url, qualcommDetailUrl('446721229661')); return response(item()); });
+  assert.match(open.jd, /firmware/);
+  for (const data of [item(99), item(undefined, { displayJobId: '99', atsJobId: '99' }), item(undefined, { jobDescription: '' }), null])
+    await assert.rejects(fetchQualcomm(candidate, async () => response(data)));
   await assert.rejects(fetchQualcomm(candidate, async () => response(item(), { metadata: { isFallback: true } })));
-  for (const status of [403, 429, 503]) assert.equal((await checkAvailability(candidate, { fetchImpl: async () => new Response('', { status }) })).status, 'unknown');
+  for (const status of [403, 429, 503]) await assert.rejects(fetchQualcomm(candidate, async () => new Response('', { status })));
   await assert.rejects(fetchQualcomm({ url: 'https://evil.test/careers/job/1' }, async () => assert.fail()));
-  assert.equal((await checkAvailability(candidate, { fetchImpl: async url => url.includes('/api/') ? response(null) : new Response('<h1>This job is no longer available</h1>') })).status, 'closed');
 });

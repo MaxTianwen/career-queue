@@ -1,3 +1,4 @@
+import {accountSnapshot} from './helpers/account-snapshot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -46,7 +47,7 @@ test('unified conflicting URL drafts never become explicit mappings on later rea
 test('unified two existing drafts and manual submission history remain on their original job IDs',t=>{
  const {s,a,publish}=setup(t);s.syncSchoolOpportunities(a,pasted());const school=s.saveSuggested(a,s.opportunities(a)[0].id);
  const official=s.saveJob(a,{...raw,notes:''});publish();const list=s.opportunities(a);assert.equal(list.length,1);assert.deepEqual(new Set(list[0].draftIds),new Set([school.id,official.id]));
- const before=JSON.stringify(s.exportData(a));s.opportunities(a);assert.equal(JSON.stringify(s.exportData(a)),before);assert.equal(s.jobs(a).length,2);assert.equal(s.saveSuggested(a,list[0].id).id,school.id);
+ const before=accountSnapshot(s,a);s.opportunities(a);assert.equal(accountSnapshot(s,a),before);assert.equal(s.jobs(a).length,2);assert.equal(s.saveSuggested(a,list[0].id).id,school.id);
 });
 
 test('unified partial term evidence is unknown rather than a conflicting year',t=>{

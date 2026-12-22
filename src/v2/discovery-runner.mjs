@@ -41,15 +41,13 @@ export class CatalogueRunner {
       recent = last?.finishedAt && this.store.now() - Date.parse(last.finishedAt) < 15000;
     if (recent && (trigger === 'open' || ['done', 'partial'].includes(last.status)))
       return { refreshing: false, reused: true };
-    this.start(trigger, { interactive: true }).catch(() => {});
+    this.start(trigger).catch(() => {});
     return { refreshing: true, reused: false };
   }
-  start(trigger = 'manual', { interactive = false } = {}) {
+  start(trigger = 'manual') {
     if (this.broken) fail(503, '运行记录异常，请修复存储后重启');
     if (this.pending) fail(409, '公开列表正在刷新，请稍后查看');
-    const now = this.store.now(),
-      last = this.state.runs.at(-1);
-    if (!interactive && last && now - Date.parse(last.startedAt) < 60000) fail(429, '请间隔一分钟后再刷新公开来源');
+    const now = this.store.now();
     // Reserve synchronously, before network awaits.
     this.pending = Promise.resolve()
       .then(() => this.execute(trigger, now))

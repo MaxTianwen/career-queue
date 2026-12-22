@@ -72,7 +72,7 @@ export class WorkspaceSecurity {
     ]);
   }
   resource(owner, kind) {
-    const limits = { upload: 30, parse: 30, preview: 120, generation: 30, export: 10, refresh: 20, admin: 30 };
+    const limits = { upload: 30, parse: 30, preview: 120, refresh: 20, admin: 30 };
     this.reserve([
       ['resource:' + kind + ':' + owner, limits[kind], 300000],
       ['resource-global:' + kind, limits[kind] * 10, 300000]
@@ -183,11 +183,5 @@ export class WorkspaceSecurity {
       this.db.exec('ROLLBACK');
       throw e;
     }
-  }
-  events(owner) {
-    this.admin(owner);
-    return this.db
-      .prepare('SELECT actor,action,target,created FROM security_events ORDER BY created DESC,rowid DESC LIMIT 100')
-      .all();
   }
 }

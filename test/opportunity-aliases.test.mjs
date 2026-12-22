@@ -1,5 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';
-import { compatibleAlias, projectAliases } from '../src/v2/opportunity-aliases.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import { compatibleAlias, projectAliases } from '../src/v2/opportunity-aliases.mjs';
 const a={id:'ext',company:'Autodesk',title:'Intern',location:'Toronto',term:'Summer 2027',requisitionId:'26WD101436',jd:'Real work.',url:'https://example.com/ext',postedAt:'2026-10-01',draftIds:['draft-ext'],schoolSources:[]};
 const b={...a,id:'uni',url:'https://example.com/uni',postedAt:'2026-09-01',draftIds:['draft-uni'],schoolSources:[{schoolId:'s1'}],notes:'keep'};
 const mapping={canonical_id:'ext',alias_id:'uni',approved_at:'2026-10-14',evidence:'explicit approval'};

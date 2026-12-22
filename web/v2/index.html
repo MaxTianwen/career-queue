@@ -234,7 +234,7 @@
               <summary>查看 / 修改职位资料与 JD</summary>
               <form id="job-form">
                 <span class="eyebrow" id="job-mode">新职位</span>
-                <h2 id="job-title">准备职位资料</h2>
+                <h2 id="job-title">职位资料</h2>
                 <p class="muted">
                   填写公司和职位名称，可粘贴岗位链接或职位描述；保存后可复制给 Claude，投递后在详情页登记。
                 </p>
@@ -251,7 +251,7 @@
                       placeholder="https://…"
                       aria-describedby="job-url-hint"
                     /><small id="job-url-hint" class="muted"
-                      >贴 LinkedIn 职位链接时，申请途径自动设为 LinkedIn Easy Apply，可在申请区修改。</small
+                      >贴 LinkedIn 职位链接时，申请途径自动设为 LinkedIn Easy Apply，可在“投递与跟进”里修改。</small
                     ></label
                   >
                 </div>
@@ -272,7 +272,7 @@
                     placeholder="感兴趣的原因、需要核实的信息…"
                   ></textarea>
                 </label>
-                <div class="actions"><button class="primary">继续准备</button></div>
+                <div class="actions"><button class="primary">保存</button></div>
                 <p id="job-status" role="status"></p>
               </form>
             </details>
@@ -425,7 +425,7 @@
                   ><button id="school-clear-choices" type="button">清空全部选择</button>
                 </div>
                 <p class="muted">
-                  保存不会改变已有 JD、备注、材料、申请渠道或提交记录。独立学校候选须补充完整 JD 后才能匹配评分。
+                  保存不会改变已有 JD、备注、申请渠道或提交记录。独立学校候选须补充完整 JD 后才能匹配评分。
                 </p>
               </form>
             </section>
@@ -456,7 +456,7 @@
             </section>
             <section class="panel">
               <h2>Cover Letter · 求职信</h2>
-              <p>选填。上传后在对应职位的材料区选择，不用于简历评分。</p>
+              <p>选填，仅在本机存档，不用于评分。投递时用了哪份，在岗位详情里登记文件名。</p>
               <form id="cover-file-form">
                 <label>选择求职信<input name="file" type="file" accept=".pdf,.docx" required /></label
                 ><button class="primary">上传求职信</button>
@@ -464,8 +464,7 @@
             </section>
           </div>
           <p class="muted">
-            支持 PDF / DOCX，单文件最多 5MB。原文件名和内容保留；申请材料需选用
-            PDF。每账号最多20份、合计20MB，包含回收站。
+            支持 PDF / DOCX，单文件最多 5MB。原文件名和内容保留。每账号最多20份、合计20MB，包含回收站。
           </p>
           <details id="resume-binding-controls">
             <summary>管理基准绑定</summary>
@@ -515,10 +514,10 @@
           <div id="recommendations-list" class="opportunity-grid"></div>
           <button id="more-recommendations" hidden>显示更多</button>
           <details id="drafts-panel">
-            <summary>继续准备 / 原有资料（不计为已申请）</summary>
+            <summary>已保存岗位（不计为已申请）</summary>
             <div>
               <div class="list-heading">
-                <h2>继续准备</h2>
+                <h2>已保存岗位</h2>
                 <label class="check"><input id="show-hidden-jobs" type="checkbox" />查看已隐藏</label>
               </div>
               <div id="saved-filters"></div>

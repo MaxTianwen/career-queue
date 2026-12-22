@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { officialJob } from '../src/discovery.mjs';
-import { checkAvailability } from '../src/availability.mjs';
 import { fetchVeevaPage } from '../src/veeva-page.mjs';
 
 const id = '85fe3393-f296-4463-88a2-5454c6ba334b';
@@ -22,14 +21,6 @@ test('Veeva linked page provides JD when the public API omits the posting', asyn
   assert.equal(result.workMode, 'onsite'); assert.equal(result.location, 'Canada - Toronto');
   assert.match(result.jd, /• Ability to complete/); assert.match(result.sourceEvidence.note, /API 返回 404/);
   assert.equal(result.deadline, null);
-});
-
-test('API omissions are not closure proof; verified page can reopen availability while conflicts remain unknown', async () => {
-  const now = new Date('2026-10-03T16:00:00Z');
-  assert.equal((await checkAvailability(job, { fetchImpl: mock(), now })).status, 'open');
-  assert.equal((await checkAvailability(job, { fetchImpl: mock(page() + '<h1>This job is no longer available</h1>'), now })).status, 'unknown');
-  assert.equal((await checkAvailability(job, { fetchImpl: mock('<h1>This job is no longer available</h1>'), now })).status, 'closed');
-  assert.equal((await checkAvailability(job, { fetchImpl: mock('<h1>Maintenance</h1>'), now })).status, 'unknown');
 });
 
 test('Veeva fallback cannot accept another posting, organization, or unverified metadata', async () => {

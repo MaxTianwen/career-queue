@@ -102,37 +102,7 @@ async function fixture(t, options = {}) {
   return { call, syncSchool, account, database, restart: async () => { await stop(); await start(); }, port: () => server.address().port };
 }
 
-test('v2 personal export and capacity exclude other accounts and authentication data even for admin', async t => {
-  const f = await fixture(t, { ...wordOptions, archive: async data => Buffer.from(JSON.stringify(data)) });
-  const a = await f.account('alice'), b = await f.account('bob'), p = await wordApplication(f, a);
-  await f.call('/api/jobs', { method: 'POST', auth: b, value: { company: 'Secret other company', title: 'Never export' } });
-  await upload(f, b, 'other-secret.pdf');
-  const database = new WorkspaceStore(f.database); database.db.prepare("UPDATE users SET role='admin' WHERE id=?").run(a.id); database.close();
-  assert.equal((await f.call('/api/data/export', { method: 'POST' })).status, 401);
-  assert.equal((await f.call('/api/data/export', { method: 'POST', auth: a, headers: { 'X-CQ-CSRF': 'stale' } })).status, 403);
-  const res = await f.call('/api/data/export', { method: 'POST', auth: a });
-  assert.equal(res.status, 200); assert.equal(res.headers['content-type'], 'application/zip');
-  const data = JSON.parse(res.text);
-  assert.equal(data.account.id, a.id); assert.equal(data.jobs.length, 1); assert.equal(data.activeResume.fileId, p.file.id);
-  assert.deepEqual(Buffer.from(data.files[0].base64, 'base64'), wordBytes);
-  assert.doesNotMatch(res.text, /Secret other company|other-secret|password_hash|token_hash|csrf|auth_attempts/);
-  const usage = (await f.call('/api/data/usage', { auth: a })).data;
-  assert.equal(usage.files.count, 1); assert.equal(usage.files.bytes, wordBytes.length); assert.equal(usage.jobs.count, 1); assert.equal(usage.wordWork, undefined);
-});
-test('v2 personal export in progress does not leak after logout and can be retried after failure', async t => {
-  let release, started; const begun = new Promise(resolve => { started = resolve; });
-  const f = await fixture(t, { archive: async () => { started(); await new Promise(resolve => { release = resolve; }); return Buffer.from('private export'); } }), a = await f.account('alice');
-  const pending = f.call('/api/data/export', { method: 'POST', auth: a }); await begun;
-  assert.equal((await f.call('/api/data/export', { method: 'POST', auth: a })).status, 409);
-  await f.call('/api/logout', { method: 'POST', auth: a, value: {} }); release();
-  const result = await pending; assert.equal(result.status, 401); assert.doesNotMatch(result.text, /private export/);
-  let attempts = 0;
-  const g = await fixture(t, { archive: async () => { if (!attempts++) throw Object.assign(new Error('fixture failure'), { status: 422 }); return Buffer.from('ZIP retry'); } }), b = await g.account('bob');
-  assert.equal((await g.call('/api/data/export', { method: 'POST', auth: b })).status, 422);
-  assert.equal((await g.call('/api/data/export', { method: 'POST', auth: b })).status, 200);
-});
-
-test('v2 private jobs and preferences are owner-scoped even with forged owner fields', async t => {
+test('v2 private jobs are owner-scoped even with forged owner fields', async t => {
   const f = await fixture(t), a = await f.account('alice'), b = await f.account('bob');
   const saved = await f.call('/api/jobs', { method: 'POST', auth: a, value: { ...job, user_id: b.id } });
   assert.equal(saved.status, 201);
@@ -141,17 +111,13 @@ test('v2 private jobs and preferences are owner-scoped even with forged owner fi
   assert.equal((await f.call(`/api/jobs/${id}`, { auth: b })).status, 404);
   assert.equal((await f.call(`/api/jobs/${id}`, { method: 'PUT', auth: b, value: { ...job, notes: 'stolen' } })).status, 404);
   assert.equal((await f.call(`/api/jobs/${id}`, { auth: a })).data.notes, job.notes);
-  assert.deepEqual((await f.call('/api/preferences', { auth: a })).data, {});
-  await f.call('/api/preferences', { method: 'PUT', auth: a, value: { direction: 'data', locations: 'Vancouver', jobTypes: 'new grad', owner: b.id } });
-  assert.deepEqual((await f.call('/api/preferences', { auth: b })).data, {});
-  assert.equal((await f.call('/api/preferences', { auth: a })).data.locations, 'Vancouver');
   const edit = await f.call(`/api/jobs/${id}`, { method: 'PUT', auth: a, value: { ...job, notes: 'revised' } });
   assert.equal(edit.data.notes, 'revised');
 });
 
 test('v2 no anonymous, old-page CSRF, cross-origin, DNS-rebinding or personal v1 routes', async t => {
   const f = await fixture(t), a = await f.account('alice');
-  for (const path of ['/api/jobs', '/api/preferences', '/api/files', '/private/v2-local/workspaces.sqlite']) assert.equal((await f.call(path)).status, 401);
+  for (const path of ['/api/jobs', '/api/files', '/private/v2-local/workspaces.sqlite']) assert.equal((await f.call(path)).status, 401);
   assert.equal((await f.call('/api/jobs', { auth: a, headers: { 'X-CQ-CSRF': 'stale' } })).status, 403);
   assert.equal((await f.call('/api/jobs', { method: 'POST', auth: a, value: job, headers: { Origin: 'http://evil.example' } })).status, 403);
   assert.equal((await f.call('/api/session', { auth: a, headers: { Host: 'evil.example' } })).status, 403);
@@ -216,12 +182,11 @@ test('v2 authentication validates credentials and keeps salts, password hashes a
   } finally { db.close(); }
 });
 
-test('v2 unsafe links, invalid preferences, oversized bodies and malformed uploads leave prior data intact', async t => {
+test('v2 unsafe links, oversized bodies and malformed uploads leave prior data intact', async t => {
   const f = await fixture(t), a = await f.account('alice');
   const saved = (await f.call('/api/jobs', { method: 'POST', auth: a, value: job })).data;
   for (const url of ['javascript:alert(1)', 'file:///C:/private.pdf', 'https://user:secret@example.com']) assert.equal((await f.call(`/api/jobs/${saved.id}`, { method: 'PUT', auth: a, value: { ...job, url } })).status, 400);
   assert.equal((await f.call(`/api/jobs/${saved.id}`, { auth: a })).data.url, job.url);
-  assert.equal((await f.call('/api/preferences', { method: 'PUT', auth: a, value: { direction: 'bad' } })).status, 400);
   assert.equal((await f.call('/api/jobs', { method: 'POST', auth: a, value: { ...job, notes: 'x'.repeat(270000) } })).status, 413);
   for (const name of ['../resume.pdf', 'script.html', 'bad.docx']) {
     assert.equal((await f.call('/api/files', { method: 'POST', auth: a, bytes: Buffer.from('%PDF-1.7'), headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) } })).status, 400);
@@ -393,15 +358,22 @@ test('v2 public refresh and repeated saves are independent from owner notes and 
   let time = Date.now(), run = 0;
   const f = await fixture(t, { now: () => time, discover: async () => ({ jobs: run++ ? [] : [publicJob], sources: [{ ...source, status: run === 1 ? 'complete' : 'failed', count: run === 1 ? 1 : 0 }], finishedAt: new Date(time).toISOString() }) });
   const a = await f.account('alice'), b = await f.account('bob');
-  assert.equal((await f.call('/api/recommendations/refresh', { method: 'POST', auth: a, value: {} })).status, 200);
-  assert.equal((await f.call('/api/recommendations/refresh', { method: 'POST', auth: b, value: {} })).status, 429);
+  const refresh = async auth => {
+    const result = await f.call('/api/recommendations/update', { method: 'POST', auth, value: { trigger: 'manual' } });
+    assert.equal(result.status, 202);
+    let status;
+    do status = (await f.call('/api/discovery/status', { auth })).data; while (status.running);
+    return { reused: result.data.reused, last: status.runs.at(-1).status };
+  };
+  assert.deepEqual(await refresh(a), { reused: false, last: 'done' });
+  assert.deepEqual(await refresh(b), { reused: true, last: 'done' });
   const saved = (await f.call(`/api/recommendations/${publicJob.id}/save`, { method: 'POST', auth: a, value: {} })).data;
   await f.call(`/api/jobs/${saved.id}`, { method: 'PUT', auth: a, value: { ...saved, notes: 'Keep private note', jd: 'My corrected JD' } });
   const repeated = (await f.call(`/api/recommendations/${publicJob.id}/save`, { method: 'POST', auth: a, value: {} })).data;
   assert.equal(repeated.id, saved.id); assert.equal(repeated.notes, 'Keep private note'); assert.equal(repeated.jd, 'My corrected JD');
   assert.deepEqual((await f.call('/api/jobs', { auth: b })).data, []);
   time += 61000;
-  assert.equal((await f.call('/api/recommendations/refresh', { method: 'POST', auth: a, value: {} })).status, 503);
+  assert.deepEqual(await refresh(a), { reused: false, last: 'failed' });
   const results = (await f.call('/api/recommendations', { auth: b })).data;
   assert.equal(results.jobs.length, 1); assert.equal(results.jobs[0].stale, false); assert.equal(results.jobs[0].notes, undefined);
 });
@@ -514,7 +486,7 @@ test('school maintenance HTTP authenticates, previews, audits and retries indepe
 });
 
 test('school maintenance HTTP detects newly submitted school channel and preserves original source through later edits', async t => {
-  const f = await fixture(t, { ...materialOptions, archive: async data => Buffer.from(JSON.stringify(data)) }), a = await f.account('alice'), p = await correctionApplication(f, a);
+  const f = await fixture(t, { ...materialOptions }), a = await f.account('alice'), p = await correctionApplication(f, a);
   const text = '|Term|ID|Job Title|Organization|Location|App Deadline|\n|---|---|---|---|---|---|\n|2028 - Summer|900444|Developer|Synthetic Company|Toronto|Oct 31, 2026 11:59 PM|';
   const preview = (await f.call('/api/school/preview', { auth: a, method: 'POST', value: { text } })).data;
   await f.call('/api/school/import', { auth: a, method: 'POST', value: { text, fingerprint: preview.fingerprint, selections: [{ index: 0, target: `saved:${p.saved.id}` }], confirmed: true, requestId: randomUUID() } });
@@ -530,8 +502,6 @@ test('school maintenance HTTP detects newly submitted school channel and preserv
   assert.deepEqual((await f.call(`${p.prefix}/application`, { auth: a })).data, submitted.data);
   const history = (await f.call('/api/school/history', { auth: a })).data;
   assert.equal(history.sources[0].row.deadlineText, link.row.deadlineText); assert.equal(history.sources[0].basis, 'manual-confirmation');
-  const exported = JSON.parse((await f.call('/api/data/export', { auth: a, method: 'POST', value: {} })).text);
-  assert.deepEqual(exported.schoolHistory, history.events); assert.deepEqual(exported.schoolSubmissionSources, history.sources);
 });
 
 test('v2 school-only records need explicit channel choice and do not create employer dates', async t => {
@@ -553,18 +523,6 @@ test('v2 school-only records need explicit channel choice and do not create empl
   await f.restart(); assert.deepEqual((await f.call(`/api/jobs/${saved.id}/application`, { auth: a })).data.submissions, recorded.submissions);
 });
 
-test('migration audit endpoint is owner scoped and has no HTTP write operation', async t => {
-  const f = await fixture(t), a = await f.account('alice'), b = await f.account('bob');
-  const s = new WorkspaceStore(f.database);
-  const saved = s.saveJob(a.id, job);
-  s.recordMigration(a.id, { source: 'v1-notion', sourceKey: 'a'.repeat(24), jobId: saved.id, original: job, documents: [] }); s.close();
-  assert.equal((await f.call('/api/data/migrations')).status, 401);
-  assert.equal((await f.call('/api/data/migrations', { auth: a })).data.length, 1);
-  assert.deepEqual((await f.call('/api/data/migrations', { auth: b })).data, []);
-  assert.equal((await f.call('/api/data/migrations', { auth: a, method: 'POST', value: {} })).status, 404);
-});
-
-
 test('saved jobs can be hidden and restored without changing history; visibility is owner scoped and persistent', async t => {
   const f=await fixture(t), a=await f.account('alice'), b=await f.account('bob');
   const j=(await f.call('/api/jobs',{auth:a,method:'POST',value:{company:'Example',title:'Developer',notes:'Keep notes',url:'https://example.com/job'}})).data;
@@ -579,26 +537,6 @@ test('saved jobs can be hidden and restored without changing history; visibility
     const db=new WorkspaceStore(f.database); assert.equal(db.job(a.id,j.id).hidden,Number(hidden)); db.close();
     assert.deepEqual((await f.call('/api/jobs/'+j.id+'/application',{auth:a})).data,before);
     assert.equal((await f.call('/api/jobs',{auth:a})).data.find(row=>row.id===j.id).hidden,Number(hidden));
-  }
-});
-
-test('returning opportunities preserves identity and application history and is owner scoped', async t => {
-  const f=await fixture(t), a=await f.account('alice'), b=await f.account('bob');
-  const j=(await f.call('/api/jobs',{auth:a,method:'POST',value:{company:'Example',title:'Developer',notes:'Keep original',url:'https://example.com/job'}})).data;
-  const before=(await f.call('/api/jobs/'+j.id+'/application',{auth:a})).data;
-  const path='/api/jobs/'+j.id+'/return';
-  assert.equal((await f.call(path,{auth:b,method:'PUT',value:{}})).status,404);
-  for(let i=0;i<2;i++) {
-    const result=await f.call(path,{auth:a,method:'PUT',value:{}});
-    assert.equal(result.status,200,result.text); assert.equal(result.data.returned,1); assert.equal(result.data.hidden,0);
-    assert.equal(result.data.notes,j.notes); assert.equal(result.data.id,j.id);
-  }
-  const db=new WorkspaceStore(f.database); assert.equal(db.job(a.id,j.id).returned,1); db.close();
-  assert.deepEqual((await f.call('/api/jobs/'+j.id+'/application',{auth:a})).data,before);
-  for(const hidden of [true,false]) {
-    const result=await f.call('/api/jobs/'+j.id+'/visibility',{auth:a,method:'PUT',value:{hidden}});
-    assert.equal(result.data.returned,0); assert.equal(result.data.hidden,Number(hidden));
-    assert.deepEqual((await f.call('/api/jobs/'+j.id+'/application',{auth:a})).data,before);
   }
 });
 
@@ -677,7 +615,7 @@ test('opening a recommendation saves one job and keeps notes without creating an
 });
 
 test('manual submission requires explicit real-date confirmation and rejects claimed automatic success',async t=>{
- const f=await fixture(t,{archive:async value=>Buffer.from(JSON.stringify(value))}),a=await f.account('confirm'),b=await f.account('other');
+ const f=await fixture(t,{}),a=await f.account('confirm'),b=await f.account('other');
  const job=(await f.call('/api/jobs',{auth:a,method:'POST',value:publicJob})).data;
  const path=`/api/jobs/${job.id}/submission-confirmation`;
  const value={source:'manual-confirmation',confirmed:true,channel:'employer',date:'2026-01-01',receipt:'Synthetic success receipt',requestId:randomUUID()};
@@ -693,8 +631,6 @@ test('manual submission requires explicit real-date confirmation and rejects cla
  const rows=(await f.call('/api/applications',{auth:a})).data;
  assert.equal(rows.length,1);assert.equal(rows[0].submissions[0].source,'manual-confirmation');
  assert.equal(rows[0].submissions[0].materialId,null);
- const exported=JSON.parse((await f.call('/api/data/export',{auth:a,method:'POST',value:{}})).text);
- assert.equal(exported.submissionConfirmations.length,1);
  await f.restart();assert.equal((await f.call('/api/applications',{auth:a})).data[0].submissions.length,1);
  const {backupWorkspace,restoreWorkspace}=await import('../src/v2/backup.mjs');
  const backup=resolve('output/test-runs',`confirmed-backup-${randomUUID()}`),restore=resolve('output/test-runs',`confirmed-restore-${randomUUID()}`);
@@ -719,7 +655,7 @@ test('school confirmation binds the current School ID and preserves its maintena
 
 
 test('confirmation correction withdrawal and restore preserve one record and audit with owner and revision guards',async t=>{
- const f=await fixture(t,{archive:async value=>Buffer.from(JSON.stringify(value))}),a=await f.account('recoverconfirm'),b=await f.account('outsider');
+ const f=await fixture(t,{}),a=await f.account('recoverconfirm'),b=await f.account('outsider');
  const job=(await f.call('/api/jobs',{auth:a,method:'POST',value:publicJob})).data,base=`/api/jobs/${job.id}`;
  const original={channel:'employer',date:'2026-01-01',receipt:'original',confirmed:true,source:'manual-confirmation',requestId:randomUUID()};
  const initial=(await f.call(base+'/submission-confirmation',{auth:a,method:'POST',value:original})).data.submissions[0];
@@ -745,7 +681,6 @@ test('confirmation correction withdrawal and restore preserve one record and aud
  assert.equal((await f.call(path,{auth:a,method:'POST',value:restore})).status,200);
  const row=(await f.call('/api/applications',{auth:a})).data[0];assert.equal(row.submissions[0].id,initial.id);assert.equal(row.submissions[0].revision,3);
  assert.deepEqual((await f.call('/api/withdrawn-applications',{auth:a})).data,[]);
- const exported=JSON.parse((await f.call('/api/data/export',{auth:a,method:'POST',value:{}})).text);assert.equal(exported.confirmationChanges.length,3);assert.equal(exported.confirmationChanges[0].before.date,'2026-01-01');
  await f.restart();assert.equal((await f.call('/api/applications',{auth:a})).data[0].submissions[0].corrections.length,3);
 });
 
@@ -781,19 +716,18 @@ test('withdrawn school confirmations release a mistaken lock but cannot restore 
 });
 
 
-test('dashboard removes preference and capacity UI without mutating underlying account data or filters',async t=>{
+test('dashboard has no preference or capacity UI and keeps saved preferences',async t=>{
  const f=await fixture(t),a=await f.account('dashboard');
  const preferences={direction:'cs',locations:'Toronto',jobTypes:'intern'};
- assert.equal((await f.call('/api/preferences',{auth:a,method:'PUT',value:preferences})).status,200);
- const before=(await f.call('/api/preferences',{auth:a})).data;
+ const saved=()=>{const s=new WorkspaceStore(f.database);try{return s.preferences(a.id);}finally{s.close();}};
+ const db=new WorkspaceStore(f.database);db.db.prepare('UPDATE users SET preferences=? WHERE id=?').run(JSON.stringify(preferences),a.id);db.close();
  const html=(await f.call('/')).text;
  for(const removed of ['data-tab="data"','data-tab="preferences"','id="data-tab"','id="preferences-tab"','id="preferences-form"'])assert.equal(html.includes(removed),false,removed);
  for(const required of ['id="discovery-filters"','id="school-filters"','id="confirmation-form"','id="applications-list"','class="opportunity-grid"','href="#page-content"'])assert.ok(html.includes(required),required);
  const code=(await f.call('/app.js')).text;assert.doesNotMatch(code,/preferences-form|data-usage|refreshUsage/);
- assert.deepEqual((await f.call('/api/preferences',{auth:a})).data,before);
- assert.equal((await f.call('/api/data/usage',{auth:a})).status,200);
+ for(const path of ['/api/preferences','/api/data/usage','/api/data/export','/api/data/migrations'])assert.equal((await f.call(path,{auth:a})).status,404,path);
  assert.deepEqual((await f.call('/api/applications',{auth:a})).data,[]);
- await f.restart();assert.deepEqual((await f.call('/api/preferences',{auth:a})).data,before);
+ await f.restart();assert.deepEqual(saved(),preferences);
 });
 
 test('unified discovery HTTP updates from school import and protects private IDs across accounts', async t => {

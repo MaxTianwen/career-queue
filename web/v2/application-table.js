@@ -147,10 +147,10 @@ export function renderApplicationTable(container, rows, details, { track, today,
       button.addEventListener('click', () => track(row));
       action.append(button);
     }
-    const button = el('button', '材料');
+    const button = el('button', '详情');
     button.type = 'button';
     button.className = 'application-detail-button';
-    button.setAttribute('aria-label', '查看 ' + data.company + ' · ' + data.title + ' 的申请材料');
+    button.setAttribute('aria-label', '查看 ' + data.company + ' · ' + data.title + ' 的岗位详情');
     button.addEventListener('click', () => details(row.jobId));
     action.append(button);
     if (data.url) {

@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import {resolve} from 'node:path';
 import {publicationFacts,publicationLabel,mergePublication} from '../src/publication-facts.mjs';
-import {matchesOpportunity} from '../web/v2/opportunity.js';import {catalogueJob,fetchCatalogue} from '../src/v2/catalogue.mjs';import {WorkspaceStore} from '../src/v2/store.mjs';
+import {matchesOpportunity} from '../web/v2/opportunity.js';import { fetchCatalogue } from '../src/v2/catalogue.mjs';import {WorkspaceStore} from '../src/v2/store.mjs';
 const now=Date.parse('2026-11-02T05:30:00Z');
 test('strict rolling 24h includes exact boundary, rejects future and handles Toronto DST offsets',()=>{
  for(const at of ['2026-11-01T05:30:00Z','2026-11-01T01:30:00-04:00','2026-11-01T01:30:00-05:00'])assert.equal(publicationFacts({postedAt:at},now).recent24h,true);

@@ -22,7 +22,7 @@ async function fixture(t) {
   store.db.prepare('INSERT INTO materials VALUES (?,?,?,?,?,?)').run(materialId, owner, job.id, 'fixture', JSON.stringify({ resume: { id: file.id, name: file.name } }), 1);
   store.db.prepare('INSERT INTO submissions(id,user_id,job_id,channel,material_id,submitted_date,receipt,created) VALUES (?,?,?,?,?,?,?,?)').run(randomUUID(), owner, job.id, 'employer', materialId, '2026-01-01', 'Fixture receipt', 1);
   store.confirmSubmission(owner, job.id, { source: 'manual-confirmation', confirmed: true, channel: 'linkedin', date: '2026-01-02', resumeName: 'tailored.pdf', requestId: randomUUID() });
-  store.preferences(owner, { direction: 'data', locations: 'Toronto', jobTypes: 'intern' });
+  store.db.prepare('UPDATE users SET preferences=? WHERE id=?').run(JSON.stringify({ direction: 'data', locations: 'Toronto', jobTypes: 'intern' }), owner);
   store.setRegistration(owner, false);
   store.saveJob(b.user.id, { company: 'Other Company', title: 'Other Job' });
   return { store, folder, source, owner, a, b, job, file };

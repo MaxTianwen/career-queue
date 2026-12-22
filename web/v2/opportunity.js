@@ -4,13 +4,7 @@ import { startTerms } from '../../src/start-terms.mjs';
 import { publicationFacts, publicationLabel } from '../../src/publication-facts.mjs';
 import { deadlineExpired } from '../../src/deadlines.mjs';
 import { jobCategory } from '../../src/job-category.mjs';
-import {
-  jobCountries,
-  countryFilterFacts,
-  remoteFacts,
-  usRemoteEligibility,
-  contentMemo
-} from '../../src/job-country.mjs';
+import { countryFilterFacts, remoteFacts, usRemoteEligibility, contentMemo } from '../../src/job-country.mjs';
 import { durationFacts } from '../../src/duration-facts.mjs';
 import { classifyResume } from '../../src/resume-track.mjs';
 // Display and filtering only. Unknown facts stay unknown; never alter eligibility or records.

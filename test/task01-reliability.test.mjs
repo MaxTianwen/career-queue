@@ -48,7 +48,8 @@ test('HTTP and SQLite journey: replay, failed transaction retry, refresh, channe
   const origin=`http://127.0.0.1:${server.address().port}`,payload=value===undefined?null:Buffer.from(JSON.stringify(value));
   return new Promise((done,reject)=>{const req=request(origin+path,{method,headers:{Origin:origin,...auth,...(payload?{'Content-Type':'application/json','Content-Length':payload.length}:{})}},res=>{const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>done({status:res.statusCode,data:JSON.parse(Buffer.concat(chunks)),headers:res.headers}));});req.on('error',reject);req.end(payload);});
  }
- async function ok(path,value,method){if(path.endsWith("/refresh"))time+=61000;const r=await call(path,value,method);assert.ok([200,201].includes(r.status),`${path}: ${r.status} ${JSON.stringify(r.data)}`);return r.data;}
+ async function ok(path,value,method){const r=await call(path,value,method);assert.ok([200,201].includes(r.status),`${path}: ${r.status} ${JSON.stringify(r.data)}`);return r.data;}
+ async function refresh(){time+=61000;const r=await call('/api/recommendations/update',{trigger:'manual'});assert.equal(r.status,202);assert.equal(r.data.reused,false);while((await ok('/api/discovery/status')).running)await new Promise(r=>setTimeout(r,5));}
  async function login(){const r=await call('/api/login',{username:'reliability',password});assert.equal(r.status,200);auth={Cookie:r.headers['set-cookie'][0].split(';')[0],'X-CQ-CSRF':r.data.csrf};}
  await login();
  const paste=(status='Shortlist',location='Toronto, Canada')=>`|Term|ID|Job Title|Organization|Location|App Status|Requisition ID|\n|---|---|---|---|---|---|---|\n|Summer 2027|900001|Software Engineering Intern|Synthetic Employer|${location}|${status}|TEST-900001|`;
@@ -60,7 +61,7 @@ test('HTTP and SQLite journey: replay, failed transaction retry, refresh, channe
  const draft=await ok('/api/school/opportunities/start',{schoolId:school.schoolId,fingerprint:school.fingerprint});
  await ok(`/api/jobs/${draft.id}`,{...draft,notes:'Keep my own notes'},'PUT');
  assert.deepEqual(await ok('/api/applications'),[]);
- await ok('/api/recommendations/refresh',{});
+ await refresh();
  let rec=await ok('/api/recommendations');assert.equal(rec.jobs.length,1);assert.deepEqual(rec.jobs[0].durationInfo.options,[4]);
  // A database write failure after school processing must roll back the whole import.
  const submitted=await input(paste('Application Submitted'));
@@ -75,8 +76,8 @@ test('HTTP and SQLite journey: replay, failed transaction retry, refresh, channe
  const protectedSubmissions=(await ok('/api/applications'))[0].submissions;
  // Failed source refresh keeps existing source; successful retry replaces fields once.
  current={jobs:[],sources:[{...source,status:'failed'},{id:'other-fixture',status:'complete'}],finishedAt:'2026-10-14T13:00:00Z'};
- await ok('/api/recommendations/refresh',{});assert.equal(db.catalogue().jobs.length,1);assert.equal(db.catalogue().jobs[0].stale,true);
- current=result([job(8)]);await ok('/api/recommendations/refresh',{});
+ await refresh();assert.equal(db.catalogue().jobs.length,1);assert.equal(db.catalogue().jobs[0].stale,true);
+ current=result([job(8)]);await refresh();
  assert.equal(db.catalogue().jobs.length,1);assert.deepEqual(db.catalogue().jobs[0].durationInfo.options,[8]);
  assert.equal(db.catalogue().jobs[0].jd,fullJd(8));
  await ok('/api/school/opportunities',await input(paste('Shortlist','Toronto, Canada')));
