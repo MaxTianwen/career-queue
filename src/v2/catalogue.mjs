@@ -9,6 +9,7 @@ import { classifyResume } from '../resume-track.mjs';
 import { extractDeadline, deadlineExpired } from '../deadlines.mjs';
 import { postingUrl } from '../posting-url.mjs';
 import { digest, scoreFor, resumeProfile } from './resume.mjs';
+import { hostedJob } from '../hosted-job.mjs';
 import { officialJob } from '../official-job.mjs';
 import { boardRegistry, readEmployerBoards } from '../employer-boards.mjs';
 import { collapseSamePostings } from './unified-opportunities.mjs';
@@ -156,7 +157,10 @@ export async function readCatalogueDetail(raw, fetchImpl = fetch) {
     }
     return response;
   };
-  const detail = (await officialJob(adapted, guardedFetch)) || (await publicStructuredJob(adapted, guardedFetch));
+  const detail =
+    (await officialJob(adapted, guardedFetch)) ||
+    (await hostedJob(adapted, guardedFetch)) ||
+    (await publicStructuredJob(adapted, guardedFetch));
   return detail
     ? {
         ...detail,
@@ -321,13 +325,26 @@ export async function fetchCatalogue({
       boardPauses = result.pauses || boardPauses;
       return result;
     }
-    if (source.id !== 'index') return readBoard(source, fetch);
+    if (source.id !== 'index') return readEmployer(source);
     let result;
     try {
       return (result = await readIndex());
     } finally {
       registryReady(result?.registry || []);
     }
+  }
+  // Employers with their own reader wait after an HTTP 429 like the learned boards do.
+  const ownPauses = new Map();
+  async function readEmployer(source) {
+    const pause = boardPauses[source.id];
+    if (pause?.nextRetryAt > now) {
+      ownPauses.set(source.id, pause);
+      return { status: 'failed', limited: 1, error: 'HTTP 429' };
+    }
+    const result = await readBoard(source, fetch);
+    const limited = /HTTP 429\b/.test(result.error || '');
+    ownPauses.set(source.id, limited ? nextRateLimit({}, pause, now) : null);
+    return limited ? { ...result, limited: 1 } : result;
   }
   // Adds one record to the result; null when it is not a posting in scope.
   async function addPosting(raw, source) {
@@ -385,7 +402,9 @@ export async function fetchCatalogue({
   return {
     jobs: collapseSamePostings([...jobs.values()]),
     sources: statuses,
-    boardPauses,
+    boardPauses: Object.fromEntries(
+      Object.entries({ ...boardPauses, ...Object.fromEntries(ownPauses) }).filter(([, pause]) => pause)
+    ),
     finishedAt: new Date().toISOString()
   };
 }

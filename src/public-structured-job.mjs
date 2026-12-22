@@ -7,23 +7,24 @@ const hosts = new Set([
   'careers.amd.com',
   'www.google.com',
   'stripe.com',
-  'grassvalley.applytojob.com',
   'jobs.smartrecruiters.com',
   'campus-globalcareers-atlassian.icims.com',
   'careers-kinaxis.icims.com',
-  'hdks.fa.ca2.oraclecloud.com',
   'app.careerpuck.com',
-  'fa-evmr-saasfaprod1.fa.ocs.oraclecloud.com',
   'www.tesla.com',
   'www.tower-research.com',
   'tower-research.com',
   'ats.rippling.com',
   'careers.trccompanies.com',
-  'rodanenergysolutionsinc.applytojob.com',
   'www.pinterestcareers.com',
   'apply.workable.com',
-  'jobs.ea.com'
+  'jobs.ea.com',
+  'eaton.eightfold.ai',
+  'jobs.jobvite.com'
 ]);
+// Any employer on these recruiting systems publishes its postings the same way.
+const systems = [/^[a-z0-9-]+\.applytojob\.com$/, /^[a-z0-9-]+\.fa\.(?:[a-z0-9]+\.)?oraclecloud\.com$/];
+const supported = host => hosts.has(host) || systems.some(system => system.test(host));
 const norm = s =>
   String(s || '')
     .toLowerCase()
@@ -40,6 +41,7 @@ export function publicJobIdentity(value) {
       u.pathname.match(/\/apply\/([A-Za-z0-9]+)\//)?.[1] ||
       u.pathname.match(/\/jobs\/([a-f0-9-]{36})/i)?.[1] ||
       u.pathname.match(/\/job\/[^/]+\/(\d+)\/?$/)?.[1] ||
+      (u.hostname === 'jobs.jobvite.com' && u.pathname.match(/^\/[^/]+\/job\/(\w+)\/?$/)?.[1]) ||
       ''
     );
   } catch {
@@ -206,7 +208,7 @@ export function parseStructuredJob(html, candidate) {
 }
 export async function publicStructuredJob(candidate, fetchImpl = fetch) {
   const url = new URL(candidate.url);
-  if (url.protocol !== 'https:' || url.port || url.username || url.password || !hosts.has(url.hostname)) return null;
+  if (url.protocol !== 'https:' || url.port || url.username || url.password || !supported(url.hostname)) return null;
   const get = async address => {
     const r = await fetchImpl(address, {
       redirect: 'manual',

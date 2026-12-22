@@ -1,6 +1,6 @@
 # 架构说明
 
-这份文档用来快速看懂代码，也可以照着它给别人讲解。对应版本 4.6.0。
+这份文档用来快速看懂代码，也可以照着它给别人讲解。对应版本 4.6.1。
 
 ## 一句话
 
@@ -41,7 +41,7 @@ flowchart TB
 | 一个请求怎么被处理 | `src/v2/server.mjs`，然后是 `src/v2/routes/` 中对应的文件 |
 | 数据库有哪些表 | `src/v2/store/schema.mjs` |
 | 岗位从哪里来 | `src/v2/catalogue.mjs` 的 `fetchCatalogue` |
-| 某家招聘网站怎么读 | `src/` 下同名文件，例如 `workday.mjs`、`greenhouse.mjs`；分派在 `official-job.mjs` 和 `discovery-sources.mjs` |
+| 某家招聘网站怎么读 | `src/` 下同名文件，例如 `workday.mjs`、`greenhouse.mjs`；分派在 `official-job.mjs`、`hosted-job.mjs` 和 `discovery-sources.mjs` |
 | 时长、学期、国家、类别怎么判断 | `duration-facts.mjs`、`start-terms.mjs`、`job-country.mjs`、`job-category.mjs` |
 | 匹配分怎么算 | `src/matching.mjs`；用哪份基准简历由 `src/v2/resume-routing.mjs` 决定 |
 | 同一岗位怎么合并 | `src/v2/unified-opportunities.mjs` |
