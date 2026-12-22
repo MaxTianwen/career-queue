@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
-import {startTerms,inOpportunityYear} from '../src/start-terms.mjs';import {opportunityFacts,factsLabel,matchesOpportunity,mountFilters} from '../web/v2/opportunity.js';
+import {startTerms,inOpportunityYear} from '../src/start-terms.mjs';import { opportunityFacts, factsLabel, matchesOpportunity } from '../web/v2/opportunity.js';
 const cases=JSON.parse(readFileSync(new URL('./fixtures/start-year-cases.json',import.meta.url),'utf8').replace(/^\uFEFF/,''));
 for(const c of cases)test('start-year boundary: '+c.name,()=>{assert.deepEqual(startTerms(c.job),c.terms);assert.equal(inOpportunityYear(c.job),c.included);assert.equal(matchesOpportunity(c.job,{year:'2027'}),c.included);if(!c.terms.length)assert(!/学期未知 20/.test(factsLabel(c.job)));});
 test('2027 season filters cannot borrow a different alternative year',()=>{const job=cases.at(-1).job;assert(!matchesOpportunity(job,{year:'2027',season:'summer'}));assert(matchesOpportunity(job,{year:'2027',season:'winter'}));});

@@ -31,7 +31,7 @@ test('portal import rolls back all school jobs, observations and confirmations o
  const{s,a}=setup(t);s.db.exec("CREATE TRIGGER fail_portal BEFORE INSERT ON portal_submission_observations BEGIN SELECT RAISE(ABORT,'Synthetic failure'); END");assert.throws(()=>s.syncSchoolOpportunities(a,paste()),/Synthetic failure/);assert.equal(s.jobs(a).length,0);assert.equal(s.schoolOpportunities(a).length,0);assert.equal(s.applications(a).length,0);
 });
 test('portal restart and export preserve original source and actual date unknown',t=>{
- const{s,a,database}=setup(t);s.syncSchoolOpportunities(a,paste());const after=new WorkspaceStore(database);try{assert.equal(after.pendingOpportunities(a).length,0);assert.equal(after.applications(a)[0].submissions[0].date,'');assert.equal(after.exportData(a).portalSubmissionObservations.length,1);}finally{after.close();}
+ const{s,a,database}=setup(t);s.syncSchoolOpportunities(a,paste());const after=new WorkspaceStore(database);try{assert.equal(after.pendingOpportunities(a).length,0);assert.equal(after.applications(a)[0].submissions[0].date,'');assert.equal(after.db.prepare('SELECT count(*) n FROM portal_submission_observations WHERE user_id=?').get(a).n,1);}finally{after.close();}
 });
 
 test('portal legacy explicit import applies the same submitted rule atomically and remains retry-safe',t=>{

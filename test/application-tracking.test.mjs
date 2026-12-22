@@ -159,7 +159,7 @@ test('details keep a revision history and refuse stale or empty edits', async ()
   const changes = s.db.prepare('SELECT before_snapshot,after_snapshot FROM application_tracking_changes').all();
   assert.equal(changes.length, 1);
   assert.equal(JSON.parse(changes[0].after_snapshot).nextStep, '完成 OA');
-  assert.equal(s.exportData(owner).applicationTrackingChanges.length, 1);
+  assert.equal(s.db.prepare('SELECT count(*) n FROM application_tracking_changes WHERE user_id=?').get(owner).n, 1);
 });
 
 test('follow-up reminder appears after 30 quiet days and never changes the stage', async () => {

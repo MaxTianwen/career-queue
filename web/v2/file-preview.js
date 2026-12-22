@@ -68,9 +68,7 @@ export function filePreview({ load, download }) {
           'Word文字预览 · 不代表原始排版，图片、页眉和分页可能不显示。完整格式请下载原件查看。';
       } else throw Error('预览结果无效，请重试');
       status.dataset.state = 'success';
-      status.textContent = file.deletedAt
-        ? '回收站文件 · 只读预览，原件仍保留。'
-        : '预览完成；不会启用简历或确认申请材料。';
+      status.textContent = file.deletedAt ? '回收站文件 · 只读预览，原件仍保留。' : '预览完成；不会启用简历。';
     } catch (error) {
       if (version !== ticket || !dialog.open) return;
       status.dataset.state = 'error';

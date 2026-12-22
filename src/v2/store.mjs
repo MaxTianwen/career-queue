@@ -29,7 +29,7 @@ import { randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { previewSchool, schoolHash } from './school.mjs';
 import { schoolDeadline } from '../portal-paste.mjs';
-import { unifiedOpportunities, identityUrl, collapseSamePostings } from './unified-opportunities.mjs';
+import { unifiedOpportunities, collapseSamePostings } from './unified-opportunities.mjs';
 
 const derive = promisify(scrypt);
 export const key = (password, salt) => derive(password, salt, 64, { N: 65536, r: 8, p: 2, maxmem: 96 * 1024 * 1024 });
@@ -504,30 +504,14 @@ export class WorkspaceStore {
     this.replacePassword(user, salt, derived);
     return { username: user.username };
   }
-  preferences(owner, input) {
-    if (input !== undefined) {
-      const direction = textField(input.direction ?? '', 10);
-      if (!['', 'cs', 'data', 'mixed'].includes(direction)) fail(400, '岗位方向不正确');
-      const previous = this.preferences(owner);
-      const preferences = {
-        ...previous,
-        direction,
-        locations: textField(input.locations ?? '', 300),
-        jobTypes: textField(input.jobTypes ?? '', 300)
-      };
-      this.db.prepare('UPDATE users SET preferences=? WHERE id=?').run(JSON.stringify(preferences), owner);
-    }
+  // Read-only: no screen edits these any more, but saved values still filter postings.
+  preferences(owner) {
     return JSON.parse(this.db.prepare('SELECT preferences FROM users WHERE id=?').get(owner).preferences);
   }
   setJobHidden(owner, id, hidden) {
     this.job(owner, id);
     if (typeof hidden !== 'boolean') fail(400, '隐藏状态必须为布尔值');
     this.db.prepare('UPDATE jobs SET hidden=?,returned=0 WHERE user_id=? AND id=?').run(Number(hidden), owner, id);
-    return this.job(owner, id);
-  }
-  returnJob(owner, id) {
-    this.job(owner, id);
-    this.db.prepare('UPDATE jobs SET returned=1,hidden=0 WHERE user_id=? AND id=?').run(owner, id);
     return this.job(owner, id);
   }
   jobs(owner) {
@@ -762,47 +746,6 @@ export class WorkspaceStore {
       this.db.exec('ROLLBACK');
       throw error;
     }
-  }
-  cacheSchoolOfficialDetail(owner, schoolId, fingerprint, detail) {
-    const item = this.schoolOpportunities(owner).find(x => x.schoolId === schoolId);
-    if (!item || item.fingerprint !== fingerprint) fail(409, 'School source changed');
-    const row = item.row,
-      norm = v =>
-        String(v || '')
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, '');
-    const url = new URL(detail.url);
-    if (
-      url.protocol !== 'https:' ||
-      url.username ||
-      url.password ||
-      !detail.sourceEvidence?.url ||
-      !detail.jd ||
-      detail.jd.length > 60000
-    )
-      fail(400, 'Verified official detail required');
-    const officialPathId = url.hostname === 'careers.amd.com' ? url.pathname.match(/\/jobs\/(\d+)/)?.[1] : null;
-    if (
-      row.requisitionId &&
-      ((detail.requisitionId && String(row.requisitionId) !== String(detail.requisitionId)) ||
-        (officialPathId && String(row.requisitionId) !== officialPathId))
-    )
-      fail(409, 'Official identity mismatch');
-    const exactReq =
-      row.requisitionId &&
-      String(row.requisitionId) === String(detail.requisitionId) &&
-      url.pathname.match(/\/jobs\/(\d+)/)?.[1] === String(row.requisitionId);
-    if ((norm(row.title) !== norm(detail.title) && !exactReq) || norm(row.company) !== norm(detail.company))
-      fail(409, 'Official identity mismatch');
-    const city = norm(row.location.split(',')[0]);
-    if (!city || !norm(detail.location).includes(city)) fail(409, 'Official location mismatch');
-    const year = row.term.match(/20\d{2}/)?.[0];
-    if (!year || !(detail.title + ' ' + detail.jd).includes(year)) fail(409, 'Official cohort missing');
-    this.db
-      .prepare(
-        'INSERT INTO school_official_cache VALUES (?,?,?,?,?) ON CONFLICT(user_id,school_id) DO UPDATE SET source_hash=excluded.source_hash,payload=excluded.payload,updated=excluded.updated'
-      )
-      .run(owner, schoolId, fingerprint, JSON.stringify(detail), this.now());
   }
   schoolOpportunities(owner) {
     const links = this.schoolLinks(owner);
@@ -1746,152 +1689,6 @@ export class WorkspaceStore {
       files: { ...files, maxCount: 20, maxBytes: 20 * 1024 * 1024 },
       jobs: { count: this.db.prepare('SELECT count(*) n FROM jobs WHERE user_id=?').get(owner).n, maxCount: 500 }
     };
-  }
-  exportData(owner) {
-    this.db.exec('BEGIN');
-    try {
-      const account = this.db.prepare('SELECT id,username,preferences FROM users WHERE id=?').get(owner);
-      if (!account) fail(404, '账号不存在');
-      const historySize = ['materials', 'generated_resumes'].reduce(
-        (sum, table) =>
-          sum +
-          this.db
-            .prepare(`SELECT coalesce(sum(length(CAST(snapshot AS BLOB))),0) n FROM ${table} WHERE user_id=?`)
-            .get(owner).n,
-        0
-      );
-      const correctionSize = this.db
-        .prepare(
-          'SELECT coalesce(sum(length(CAST(before_snapshot || after_snapshot || reason || actor AS BLOB))),0) n FROM submission_corrections WHERE user_id=?'
-        )
-        .get(owner).n;
-      const jdSize = this.db
-        .prepare('SELECT coalesce(sum(length(CAST(jd AS BLOB))),0) n FROM jobs WHERE user_id=?')
-        .get(owner).n;
-      const schoolSize = this.db
-        .prepare(
-          'SELECT coalesce(sum(length(CAST(before_snapshot || after_snapshot AS BLOB))),0) n FROM school_changes WHERE user_id=?'
-        )
-        .get(owner).n;
-      const migrationSize = this.db
-        .prepare('SELECT coalesce(sum(length(CAST(snapshot AS BLOB))),0) n FROM migration_receipts WHERE user_id=?')
-        .get(owner).n;
-      const questionSize = ['question_drafts', 'question_history'].reduce(
-        (sum, table) =>
-          sum +
-          this.db
-            .prepare(`SELECT coalesce(sum(length(CAST(snapshot AS BLOB))),0) n FROM ${table} WHERE user_id=?`)
-            .get(owner).n,
-        0
-      );
-      const preparationSize = this.db
-        .prepare('SELECT coalesce(sum(length(CAST(notes AS BLOB))),0) n FROM application_preparation WHERE user_id=?')
-        .get(owner).n;
-      const offlineTables = ['offline_packets', 'offline_results'];
-      const offlineSize = offlineTables.reduce(
-        (sum, table) =>
-          sum +
-          this.db
-            .prepare('SELECT coalesce(sum(length(CAST(snapshot AS BLOB))),0) n FROM ' + table + ' WHERE user_id=?')
-            .get(owner).n,
-        0
-      );
-      const confirmationSize = this.db
-        .prepare(
-          'SELECT coalesce(sum(length(before_snapshot || after_snapshot || reason)),0) n FROM confirmation_changes WHERE user_id=?'
-        )
-        .get(owner).n;
-      if (
-        offlineSize +
-          confirmationSize +
-          historySize +
-          correctionSize +
-          jdSize +
-          schoolSize +
-          migrationSize +
-          preparationSize +
-          questionSize >
-        24 * 1024 * 1024
-      )
-        fail(413, '历史内容超过本期导出限制，请使用本机完整备份');
-      const rows = (table, columns) =>
-        this.db.prepare(`SELECT ${columns} FROM ${table} WHERE user_id=? ORDER BY rowid`).all(owner);
-      const data = {
-        format: 'career-queue-personal-export',
-        version: 1,
-        exportedAt: new Date(this.now()).toISOString(),
-        offlineExchange: Object.fromEntries(
-          offlineTables.map(table => [table, rows(table, 'snapshot').map(r => JSON.parse(r.snapshot))])
-        ),
-        account: { id: account.id, username: account.username },
-        preferences: JSON.parse(account.preferences),
-        schoolOpportunities: this.schoolOpportunities(owner),
-        jobs: this.jobs(owner),
-        activeResume: this.activeResume(owner),
-        resumeBaselines: this.resumeBindings(owner),
-        resumeOverrides: this.db
-          .prepare('SELECT job_id jobId,file_id fileId FROM job_resume_overrides WHERE user_id=?')
-          .all(owner),
-        migrationReceipts: this.migrationReceipts(owner),
-        resumeText: rows('resume_text', 'file_id,text,text_hash,pages,parser'),
-        channels: rows('application_plans', 'job_id,channel'),
-        questionHistory: rows('question_history', 'job_id,revision,basis,snapshot,updated,archived').map(row => ({
-          ...row,
-          snapshot: JSON.parse(row.snapshot)
-        })),
-        questionDrafts: rows('question_drafts', 'job_id,revision,basis,snapshot,updated').map(row => ({
-          ...row,
-          snapshot: JSON.parse(row.snapshot)
-        })),
-        preparation: rows('application_preparation', 'job_id,revision,notes,basis,reviewed,updated'),
-        schoolLinks: this.schoolLinks(owner),
-        schoolHistory: this.schoolHistory(owner),
-        schoolSubmissionSources: this.schoolSubmissionSources(owner),
-        materials: rows('materials', 'id,job_id,fingerprint,snapshot,created').map(row => ({
-          ...row,
-          snapshot: JSON.parse(row.snapshot)
-        })),
-        generatedResumes: rows('generated_resumes', 'id,job_id,fingerprint,pdf_id,docx_id,snapshot,created').map(
-          row => ({ ...row, snapshot: JSON.parse(row.snapshot) })
-        ),
-        confirmationChanges: rows(
-          'confirmation_changes',
-          'id,job_id,confirmation_id,revision,action,before_snapshot,after_snapshot,reason,actor,created'
-        ).map(({ before_snapshot, after_snapshot, ...row }) => ({
-          ...row,
-          before: JSON.parse(before_snapshot),
-          after: JSON.parse(after_snapshot)
-        })),
-        portalSubmissionObservations: rows(
-          'portal_submission_observations',
-          'school_id,job_id,submission_id,snapshot,first_observed,last_observed,evidence,last_evidence'
-        ),
-        submissionConfirmations: rows(
-          'submission_confirmations',
-          'id,job_id,channel,submitted_date,receipt,source,school_snapshot,created,withdrawn,revision,timezone_offset'
-        ),
-        submissions: rows('submissions', 'id,job_id,channel,material_id,submitted_date,receipt,created'),
-        ...this.tracking.exportRows(owner),
-        submissionCorrections: rows(
-          'submission_corrections',
-          'id,job_id,submission_id,revision,request_id,before_snapshot,after_snapshot,reason,actor,created'
-        ).map(({ before_snapshot, after_snapshot, ...row }) => ({
-          ...row,
-          before: JSON.parse(before_snapshot),
-          after: JSON.parse(after_snapshot)
-        })),
-        files: this.files(owner, { includeDeleted: true }).map(file => ({
-          ...file,
-          archivePath: `files/${file.id}.${file.format}`,
-          base64: Buffer.from(this.file(owner, file.id, { includeDeleted: true }).bytes).toString('base64')
-        }))
-      };
-      this.db.exec('COMMIT');
-      return data;
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
   }
   application(owner, id, links = this.schoolLinks(owner)) {
     const stored = this.job(owner, id),

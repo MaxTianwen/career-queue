@@ -37,10 +37,8 @@ test('migration receipt validates owner, file hashes, duplicate file references 
   assert.throws(() => f.store.recordMigration(f.owner, { ...f.input, documents: [...f.input.documents, ...f.input.documents] }), { status: 409 });
   assert.equal(f.store.migrationReceipts(f.owner).length, 1);
 });
-test('migration receipt survives personal export and independent full backup restore', async t => {
+test('migration receipt survives independent full backup restore', async t => {
   const f = fixture(t), receipt = f.store.recordMigration(f.owner, f.input);
-  assert.deepEqual(f.store.exportData(f.owner).migrationReceipts, [receipt]);
-  assert.deepEqual(f.store.exportData(f.other).migrationReceipts, []);
   await backupWorkspace(f.path, resolve(f.directory, 'backup'));
   await restoreWorkspace(resolve(f.directory, 'backup'), resolve(f.directory, 'restored'));
   const restored = new WorkspaceStore(resolve(f.directory, 'restored/workspaces.sqlite')); t.after(() => restored.close());

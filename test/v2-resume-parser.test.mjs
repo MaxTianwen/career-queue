@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { extractResume } from '../src/v2/resume.mjs';
 import { renderPdf } from '../src/v2/pdf-preview.mjs';
-import { exportArchive } from '../src/v2/data.mjs';
 
 // Configure the local Python reader explicitly; do not fall back to a personal resume config.
 let python;
@@ -37,15 +36,6 @@ else:
 sys.stdout.buffer.write(out.getvalue())
 `, kind], { windowsHide: true });
 }
-test('v2 personal ZIP contains exact originals and readable metadata, with safe file paths', { skip: !python }, async () => {
-  const bytes = fixture('pdf');
-  const zip = await exportArchive({ format: 'career-queue-personal-export', files: [{ id: 'safe-id', name: '../original中文.pdf', archivePath: 'files/safe-id.pdf', base64: bytes.toString('base64') }], jobs: [{ title: 'Synthetic Job' }] }, python);
-  const result = JSON.parse(execFileSync(python, ['-c', "import sys,io,json,hashlib;from zipfile import ZipFile;z=ZipFile(io.BytesIO(sys.stdin.buffer.read()));print(json.dumps({'names':z.namelist(),'hash':hashlib.sha256(z.read('files/safe-id.pdf')).hexdigest(),'records':json.loads(z.read('records.json'))}))"], { input: zip, windowsHide: true }).toString());
-  assert.deepEqual(result.names, ['files/safe-id.pdf', 'records.json', 'README.txt']);
-  assert.equal(result.hash, createHash('sha256').update(bytes).digest('hex'));
-  assert.equal(result.records.files[0].name, '../original中文.pdf'); assert.equal(result.records.files[0].base64, undefined);
-  assert.equal(result.records.jobs[0].title, 'Synthetic Job');
-});
 test('v2 real PDF and DOCX extraction preserve original bytes and consistent evidence', { skip: !python && 'Set CQ_V2_TEST_PYTHON to a Python with lxml, pypdf and reportlab' }, async () => {
   for (const kind of ['word', 'pdf']) {
     const bytes = fixture(kind), before = createHash('sha256').update(bytes).digest('hex');

@@ -13,7 +13,6 @@ import { digest } from './resume.mjs';
 import { workspaceId } from '../background-services.mjs';
 import { CatalogueRunner } from './discovery-runner.mjs';
 import { autoBackup, listBackups } from './auto-backup.mjs';
-import { exportArchive } from './data.mjs';
 import { applicationsWorkbook } from './xlsx.mjs';
 import { NotionApplications, syncApplications } from './notion-sync.mjs';
 import { parseEnv } from 'node:util';
@@ -111,7 +110,6 @@ export function workspaceServer({
   discover = fetchCatalogue,
   preview = renderPdf,
   documentText = extractDocumentText,
-  archive = exportArchive,
   mailTransport = null,
   legacyRegistration = false,
   httpServer = null,
@@ -159,7 +157,6 @@ export function workspaceServer({
       discover: discover === fetchCatalogue ? () => fetchCatalogue({ cachedJobs: store.catalogue().jobs }) : discover
     });
     let parsing = false;
-    let exporting = false;
     // Per-owner list cache: same data version within the same minute gives the same list. The minute
     // bounds time-based facts (deadlines, today/yesterday); refresh status is added live by the caller.
     const viewCache = new Map();
@@ -300,7 +297,7 @@ export function workspaceServer({
         if (req.method === 'PUT' && path === '/api/admin/registration')
           return json(res, 200, store.setRegistration(owner, (await input()).registrationOpen));
         if (
-          ['/api/admin/invitations', '/api/admin/accounts', '/api/admin/security-events'].includes(path) ||
+          ['/api/admin/invitations', '/api/admin/accounts'].includes(path) ||
           /^\/api\/admin\/(?:invitations\/[a-f0-9-]{36}\/revoke|accounts\/[a-f0-9-]{36}\/status)$/.test(path)
         ) {
           store.security.admin(owner);
@@ -311,8 +308,6 @@ export function workspaceServer({
             return json(res, 201, store.security.issue(owner, await input()));
           if (path === '/api/admin/accounts' && req.method === 'GET')
             return json(res, 200, store.security.users(owner));
-          if (path === '/api/admin/security-events' && req.method === 'GET')
-            return json(res, 200, store.security.events(owner));
           const invitation = path.match(/^\/api\/admin\/invitations\/([a-f0-9-]{36})\/revoke$/);
           if (invitation && req.method === 'POST')
             return json(res, 200, store.security.revoke(owner, invitation[1], await input()));
@@ -328,37 +323,15 @@ export function workspaceServer({
                 ? 'parse'
                 : /\/view$/.test(path) && path.startsWith('/api/files/')
                   ? 'preview'
-                  : path === '/api/data/export'
-                    ? 'export'
-                    : /^\/api\/recommendations\/(update|refresh)$/.test(path)
-                      ? 'refresh'
-                      : null;
+                  : path === '/api/recommendations/update'
+                    ? 'refresh'
+                    : null;
           if (kind) store.security.resource(owner, kind);
         }
         if (req.method === 'POST' && path === '/api/logout') {
           store.logout(token);
           res.setHeader('Set-Cookie', cookie('', 0));
           return json(res, 200, { ok: true });
-        }
-        if (path === '/api/preferences' && ['GET', 'PUT'].includes(req.method))
-          return json(res, 200, store.preferences(owner, req.method === 'PUT' ? await input() : undefined));
-        if (path === '/api/data/migrations' && req.method === 'GET')
-          return json(res, 200, store.migrationReceipts(owner));
-        if (path === '/api/data/usage' && req.method === 'GET') return json(res, 200, store.usage(owner));
-        if (path === '/api/data/export' && req.method === 'POST') {
-          if (exporting) fail(409, '正在准备另一份导出，请稍后重试');
-          exporting = true;
-          try {
-            const bytes = await archive(store.exportData(owner));
-            if (!store.session(token)) fail(401, '会话已结束，未发送私人导出');
-            res.writeHead(200, {
-              'Content-Type': 'application/zip',
-              'Content-Disposition': 'attachment; filename="career-queue-personal.zip"'
-            });
-            return res.end(bytes);
-          } finally {
-            exporting = false;
-          }
         }
         if (path === '/api/applications' && req.method === 'GET') return json(res, 200, store.applications(owner));
         if (path === '/api/backup' && req.method === 'GET') {
@@ -565,12 +538,6 @@ export function workspaceServer({
           const value = await input();
           return json(res, 202, runner.requestRefresh(value.trigger));
         }
-        if (path === '/api/recommendations/refresh' && req.method === 'POST') {
-          await input();
-          const result = await runner.start('manual');
-          if (!store.session(token)) fail(401, '请重新登录');
-          return json(res, 200, { sources: result.sources, finishedAt: result.finishedAt });
-        }
         const suggested = path.match(/^\/api\/recommendations\/([a-f0-9]{64})\/(?:save|prepare)$/);
         if (suggested && req.method === 'POST')
           return json(res, 200, scored(owner, store.saveSuggested(owner, suggested[1])));
@@ -584,11 +551,6 @@ export function workspaceServer({
         }
         if (path === '/api/jobs' && req.method === 'POST')
           return json(res, 201, scored(owner, store.saveJob(owner, await input())));
-        const returned = path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/return$/);
-        if (returned && req.method === 'PUT') {
-          await input();
-          return json(res, 200, scored(owner, store.returnJob(owner, returned[1])));
-        }
         const visibility = path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/visibility$/);
         if (visibility && req.method === 'PUT')
           return json(res, 200, scored(owner, store.setJobHidden(owner, visibility[1], (await input()).hidden)));

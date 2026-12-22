@@ -13,10 +13,9 @@ function fixture(t) {
   return { store, runner, options, calls: () => calls, advance: n => { time += n; }, failed: value => { failed = value; } };
 }
 
-test('manual refreshes are spaced a minute apart and share one lock', async t => {
+test('manual refreshes share one lock', async t => {
   const f = fixture(t);
   await f.runner.start('manual'); assert.equal(f.calls(), 1); assert.equal(f.runner.status().runs[0].status, 'done');
-  assert.throws(() => f.runner.start('manual'), /间隔一分钟/);
   f.advance(60001); const pending = f.runner.start('manual');
   assert.throws(() => f.runner.start('manual'), /正在刷新/); await pending; assert.equal(f.calls(), 2);
 });

@@ -257,23 +257,4 @@ export class ApplicationTracking {
       .prepare('UPDATE application_stage_events SET voided=?,void_reason=? WHERE user_id=? AND id=?')
       .run(this.store.now(), reason, owner, eventId);
   }
-  exportRows(owner) {
-    const rows = (table, columns) =>
-      this.db.prepare(`SELECT ${columns} FROM ${table} WHERE user_id=? ORDER BY rowid`).all(owner);
-    return {
-      applicationTracking: rows(
-        'application_tracking',
-        'job_id,revision,next_step,due,contact,notes,facts,updated'
-      ).map(row => ({ ...row, facts: row.facts ? JSON.parse(row.facts) : null })),
-      applicationTrackingChanges: rows(
-        'application_tracking_changes',
-        'id,job_id,revision,before_snapshot,after_snapshot,created'
-      ).map(({ before_snapshot, after_snapshot, ...row }) => ({
-        ...row,
-        before: JSON.parse(before_snapshot),
-        after: JSON.parse(after_snapshot)
-      })),
-      applicationStageEvents: rows('application_stage_events', 'id,job_id,stage,date,note,created,voided,void_reason')
-    };
-  }
 }

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { celesticaUrl, parseCelesticaList, parseCelesticaJob, fetchCelestica } from '../src/celestica.mjs';
 import { EMPLOYER_SOURCES, readEmployerBoard } from '../src/discovery-sources.mjs';
 import { discover, SOURCE, extractFacts } from '../src/discovery.mjs';
-import { checkAvailability } from '../src/availability.mjs';
 import { postingUrl, mergeDiscoveryJobs, sourceName } from '../src/discovery-records.mjs';
 const source = EMPLOYER_SOURCES.find(s => s.id === 'celestica');
 const url = id => `https://careers.celestica.com/job/Newmarket-Student-Intern-ON/${id}/`;
@@ -59,13 +58,6 @@ test('Celestica canonical URLs stay on the allowlist; redirects, oversized conte
   }
   await assert.rejects(fetchCelestica({ url: url(101) }, async () => new Response('a'.repeat(2_000_001))), /过大/);
   await assert.rejects(fetchCelestica({ url: url(101) }, async (_, opts) => { assert.equal(opts.redirect, 'error'); return new Response('', { status: 302 }); }), /302/);
-});
-
-test('Celestica recheck distinguishes open, explicit closure and unavailable content', async () => {
-  const candidate = { url: url(101) };
-  assert.equal((await checkAvailability(candidate, { fetchImpl: async () => new Response(detail(101)) })).status, 'open');
-  assert.equal((await checkAvailability(candidate, { fetchImpl: async () => new Response('<h1>This job is no longer available</h1>') })).status, 'closed');
-  assert.equal((await checkAvailability(candidate, { fetchImpl: async () => new Response('maintenance', { status: 503 }) })).status, 'unknown');
 });
 
 test('discovery includes Newmarket and merges the same Celestica URL from index and employer list', async () => {

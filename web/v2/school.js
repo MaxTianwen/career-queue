@@ -10,7 +10,6 @@ import {
   deadlineSummary,
   mountFilters,
   matchesOpportunity,
-  factsLabel,
   factBadges
 } from './opportunity.js';
 const $ = selector => document.querySelector(selector);
@@ -81,7 +80,7 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
           comparison = node('div', '');
         panel.replaceChildren(
           node('h3', `维护学校 ID ${record.schoolId}`),
-          node('p', '学校提交锁定只针对此 School ID；官网提交、材料及其他申请历史始终保留原位。'),
+          node('p', '学校提交锁定只针对此 School ID；官网提交及其他申请历史始终保留原位。'),
           editor
         );
         const operationLabel = node('label', '维护操作'),
@@ -167,7 +166,7 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
             else if (before.jobId !== after.jobId)
               comparison.append(
                 node('p', `原职位：${before.job.company} · ${before.job.title}`),
-                node('p', `改绑到：${after.job.company} · ${after.job.title}。不迁移材料或申请记录。`)
+                node('p', `改绑到：${after.job.company} · ${after.job.title}。不迁移申请记录。`)
               );
             else
               for (const [key, label] of Object.entries(labels))
@@ -216,7 +215,7 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
               await refreshOpportunities();
               await jobsChanged();
               $('#school-reload').focus();
-              $('#school-status').textContent = '学校维护已保存并记录历史；官网、材料及提交记录未移动或修改。';
+              $('#school-status').textContent = '学校维护已保存并记录历史；官网及提交记录未移动或修改。';
             } catch {
               $('#school-status').textContent = '维护已保存，但列表读取失败；请刷新关联，无需重复保存。';
             }
@@ -560,7 +559,7 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
           a.rel = 'noopener noreferrer';
           details.append(a);
         }
-      details.append(node('p', '请核对原文申请要求；进入准备后可确认“学校 + 官网”或“仅学校”，两个提交状态分别记录。'));
+      details.append(node('p', '请核对原文申请要求；打开岗位后可确认“学校 + 官网”或“仅学校”，两个提交状态分别记录。'));
       for (const quote of requirement.evidence) details.append(node('p', quote));
       card.append(details);
       const localStatus = node('p', '');
@@ -576,7 +575,7 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
           });
           await jobsChanged();
           await chooseJob(job.id);
-          localStatus.textContent = '已打开申请准备';
+          localStatus.textContent = '已打开岗位';
         })
       );
       start.className = 'primary';

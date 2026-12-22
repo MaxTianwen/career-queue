@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import{jobCategory}from'../src/job-category.mjs';import{usRemoteEligibility}from'../src/job-country.mjs';import{matchesOpportunity,factBadges}from'../web/v2/opportunity.js';import{catalogueJob,fetchCatalogue,recommend}from'../src/v2/catalogue.mjs';import{unifiedOpportunities}from'../src/v2/unified-opportunities.mjs';
+import{jobCategory}from'../src/job-category.mjs';import{usRemoteEligibility}from'../src/job-country.mjs';import{ matchesOpportunity }from'../web/v2/opportunity.js';import{ catalogueJob, fetchCatalogue }from'../src/v2/catalogue.mjs';import{unifiedOpportunities}from'../src/v2/unified-opportunities.mjs';
 test('embedded titles and actual duties are independent primary category',()=>{
  for(const title of ['Firmware Engineer Intern','Embedded Software Intern','BSP Intern','RTOS Developer Intern','Device Driver Intern','嵌入式软件实习生'])assert.equal(jobCategory({title}).primary,'embedded',title);
  for(const jd of ['Develop board support packages for controllers.','Design and test firmware for devices.','Debug embedded software on ARM processors.'])assert.equal(jobCategory({title:'Software Intern',jd,classification:{track:'cs'}}).primary,'embedded',jd);

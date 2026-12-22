@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { amazonUrl, amazonPosting, amazonSearchUrl, fetchAmazon } from '../src/amazon.mjs';
 import { EMPLOYER_SOURCES, readEmployerBoard } from '../src/discovery-sources.mjs';
 import { discover, extractFacts, SOURCE } from '../src/discovery.mjs';
-import { checkAvailability } from '../src/availability.mjs';
 import { postingUrl, sourceName } from '../src/discovery-records.mjs';
 
 const source = EMPLOYER_SOURCES.find(s => s.id === 'amazon');
@@ -59,15 +58,13 @@ test('Amazon has a bounded pagination cap', async () => {
   assert.equal(result.status, 'partial'); assert.equal(result.pages, 10); assert.equal(result.jobs.length, 1000);
 });
 
-test('Amazon detail lookup checks exact ID and does not treat missing, blocked or malformed content as closed', async () => {
+test('Amazon detail lookup checks exact ID and rejects missing, blocked or malformed content', async () => {
   const candidate = { url: 'https://www.amazon.jobs/en/jobs/10538066/software-intern', deadline: null };
-  const found = await checkAvailability(candidate, { fetchImpl: async url => { assert.equal(url, amazonSearchUrl('10538066')); return reply([job()]); } });
-  assert.equal(found.status, 'open'); assert.match(found.job.jd, /Basic Qualifications/);
-  for (const rows of [[], [job(99)], [job(), job()], [job(undefined, { description: '' })]]) {
-    const result = await checkAvailability(candidate, { fetchImpl: async url => url.includes('search.json') ? reply(rows) : new Response('<h1>Unavailable</h1>') });
-    assert.equal(result.status, 'unknown');
-  }
-  assert.equal((await checkAvailability(candidate, { fetchImpl: async () => new Response('', { status: 403 }) })).status, 'unknown');
+  const found = await fetchAmazon(candidate, async url => { assert.equal(url, amazonSearchUrl('10538066')); return reply([job()]); });
+  assert.match(found.jd, /Basic Qualifications/);
+  for (const rows of [[], [job(99)], [job(), job()], [job(undefined, { description: '' })]])
+    await assert.rejects(fetchAmazon(candidate, async () => reply(rows)));
+  await assert.rejects(fetchAmazon(candidate, async () => new Response('', { status: 403 })));
   await assert.rejects(fetchAmazon({ url: 'https://evil.test/en/jobs/1/x' }, async () => assert.fail()));
 });
 

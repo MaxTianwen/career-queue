@@ -187,7 +187,7 @@ function renderTab(name) {
     recommendations: ['发现机会', '筛选适合你的机会，复制给 Claude 定制材料。'],
     'school-jobs': ['学校职位', '导入学校列表，与官网申请分开跟进。'],
     applications: ['申请记录', '只记录真实提交；误标可以撤回。'],
-    files: ['我的文件', '原始简历与准备好的材料。'],
+    files: ['我的文件', '基准简历与存档的原文件。'],
     jobs: ['岗位详情', '看 JD 和匹配分，复制给 Claude 定制材料；投递后在这里登记。'],
     security: ['账号设置', '管理本机账号。']
   };
@@ -212,16 +212,16 @@ function selectJob(job, preserveApplication = false) {
     : '从链接或 JD 添加岗位';
   if (preserveApplication)
     applications.refresh().catch(error => {
-      $('#application-status').textContent = `职位已保存；材料区刷新失败：${error.message}`;
+      $('#application-status').textContent = `职位已保存；投递记录刷新失败：${error.message}`;
     });
   else applications.reset(job?.id ?? null);
   const form = $('#job-form');
   form.reset();
   for (const name of ['id', 'company', 'title', 'location', 'url', 'notes', 'jd'])
     form.elements[name].value = job?.[name] ?? '';
-  $('#job-mode').textContent = job?.schoolId ? '学校职位 · School ID ' + job.schoolId : job ? '申请草稿' : '新职位';
+  $('#job-mode').textContent = job?.schoolId ? '学校职位 · School ID ' + job.schoolId : job ? '已保存岗位' : '新职位';
   $('#back-school-jobs').hidden = !job?.schoolId;
-  $('#job-title').textContent = job?.schoolId ? '学校职位与申请准备' : job ? '职位与备注' : '准备职位资料';
+  $('#job-title').textContent = job?.schoolId ? '学校职位资料' : job ? '职位与备注' : '职位资料';
   $('#job-status').textContent = '';
   $('#job-match').replaceChildren(matchView(job?.match, job));
   $('#job-link').hidden = !job?.url;
@@ -239,7 +239,7 @@ function jobDirty() {
   );
 }
 function allowJobSwitch() {
-  return (!jobDirty() && !applications.dirty()) || window.confirm('这个职位或材料区有未保存的内容。放弃修改并切换？');
+  return (!jobDirty() && !applications.dirty()) || window.confirm('这个职位或投递登记有未保存的内容。放弃修改并切换？');
 }
 // Drawn once all three facts are known, so a half-loaded page never flashes the checklist.
 const onboardingState = {};
@@ -277,7 +277,7 @@ function drawJobs() {
     p.className = 'empty';
     p.textContent = $('#show-hidden-jobs').checked
       ? '没有已隐藏职位。'
-      : '暂无准备草稿。从下方职位直接开始；这里也会保留原有资料。';
+      : '还没有保存的岗位。在上方打开岗位或手动添加后会出现在这里。';
     $('#jobs-list').append(p);
   }
   for (const job of visible) {
@@ -314,7 +314,7 @@ function drawJobs() {
         drawJobs();
         drawRecommendations();
         $('#job-list-status').textContent = saved.hidden
-          ? '已隐藏；可在“查看已隐藏”中恢复。材料和投递记录保留。'
+          ? '已隐藏；可在“查看已隐藏”中恢复。投递记录保留。'
           : '已恢复到机会清单。';
       });
     });
@@ -765,7 +765,7 @@ $('#job-form').addEventListener('submit', event => {
     jobs = [saved, ...jobs.filter(job => job.id !== saved.id)];
     drawJobs();
     selectJob(saved, Boolean(id));
-    $('#job-status').textContent = '准备草稿已更新，尚未提交';
+    $('#job-status').textContent = '岗位已保存，尚未登记投递';
     draftMemo.set(saved.id);
   });
 });

@@ -1,4 +1,3 @@
-import {mkdir} from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -7,14 +6,13 @@ import {once} from 'node:events';
 import {request} from 'node:http';
 import {WorkspaceStore} from '../src/v2/store.mjs';
 import {workspaceServer} from '../src/v2/server.mjs';
-import {backupWorkspace,restoreWorkspace} from '../src/v2/backup.mjs';
 const password='Synthetic security password 2026!';
 async function fixture(t,options={}){
  const database=resolve('output/test-runs','security-'+randomUUID(),'db.sqlite');let time=Date.now();const s=new WorkspaceStore(database,{now:()=>time});t.after(()=>s.close());
  const admin=await s.createAdmin({username:'operator',password}),root=await s.authenticate({username:'operator',password});
  const invite=name=>s.security.issue(admin.id,{username:name,confirmed:true,requestId:randomUUID()});
  const member=async name=>s.authenticate({username:name,password,invitation:invite(name).code},true);
- const server=workspaceServer({legacyRegistration:true, /* Existing pre-email HTTP contract fixture. */database,now:()=>time,discover:async()=>({jobs:[],sources:[]}),archive:async data=>Buffer.from(JSON.stringify(data)),...options});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>server.close(r)));
+ const server=workspaceServer({legacyRegistration:true, /* Existing pre-email HTTP contract fixture. */database,now:()=>time,discover:async()=>({jobs:[],sources:[]}),...options});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>server.close(r)));
  async function call(path,{auth,method='GET',value,headers={}}={}){const origin='http://127.0.0.1:'+server.address().port;return new Promise((done,reject)=>{const req=request(origin+path,{method,headers:{Origin:origin,...(auth?{Cookie:'cq_v2_session='+auth.token,'X-CQ-CSRF':auth.csrf}:{}),...(value!==undefined?{'Content-Type':'application/json'}:{}),...headers}},res=>{const parts=[];res.on('data',x=>parts.push(x));res.on('end',()=>{const text=Buffer.concat(parts).toString();done({status:res.statusCode,headers:res.headers,text,data:res.headers['content-type']?.includes('json')?JSON.parse(text):null})});});req.on('error',reject);req.end(value===undefined?undefined:JSON.stringify(value));});}
  return {s,root,admin,invite,member,call,database,advance:n=>time+=n};
 }
@@ -27,7 +25,7 @@ test('self registration is member-only with an empty isolated workspace and anon
  assert.equal((await f.call('/api/files',{auth})).data.length,0);assert.deepEqual(f.s.preferences(a.data.user.id),{});
  const privateJob=f.s.saveJob(f.admin.id,{company:'Private sentinel',title:'Private intern'});
  assert.equal((await f.call('/api/jobs/'+privateJob.id,{auth})).status,404);
- for(const route of ['/api/jobs','/api/files','/api/preferences','/api/admin/accounts','/api/session'])assert.equal((await f.call(route)).status,401);
+ for(const route of ['/api/jobs','/api/files','/api/admin/accounts','/api/session'])assert.equal((await f.call(route)).status,401);
  assert.equal((await f.call('/api/admin/accounts',{auth})).status,403);
  assert.equal((await f.call('/api/jobs',{auth,headers:{'X-CQ-CSRF':'wrong'}})).status,403);
  const settings=await f.call('/api/registration');assert.equal(settings.data.registrationOpen,true);assert.ok(!JSON.stringify(settings.data).includes('alice'));

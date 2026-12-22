@@ -5,7 +5,7 @@ test('file recycle preserves exact names/bytes, is idempotent, owner checked and
  const {s,a,b}=await fixture(t),name="中文 简历.v2.0 O'Brien.pdf",f=s.saveFile(a,name,bytes),input={confirmed:true,name,sha256:f.sha256};
  assert.equal(f.name,name);assert.throws(()=>s.trashFile(b,f.id,input),{status:404});assert.throws(()=>s.trashFile(a,f.id,{...input,confirmed:false}),{status:409});assert.equal(s.files(a).length,1);
  s.trashFile(a,f.id,input);s.trashFile(a,f.id,input);assert.equal(s.files(a).length,0);assert.equal(s.files(a,{includeDeleted:true}).length,1);assert.throws(()=>s.file(a,f.id),{status:409});assert.throws(()=>s.saveParsed(a,f.id,{text:'a'.repeat(50),parser:'test'}),{status:409});
- const exported=s.exportData(a).files[0];assert(exported.deletedAt);assert.equal(exported.name,name);assert.deepEqual(Buffer.from(exported.base64,'base64'),bytes);assert.equal(s.usage(a).files.count,1);
+ const kept=s.file(a,s.files(a,{includeDeleted:true})[0].id,{includeDeleted:true});assert(s.files(a,{includeDeleted:true})[0].deletedAt);assert.equal(kept.name,name);assert.deepEqual(Buffer.from(kept.bytes),bytes);assert.equal(s.usage(a).files.count,1);
  assert.throws(()=>s.restoreFile(b,f.id),{status:404});s.restoreFile(a,f.id);s.restoreFile(a,f.id);assert.equal(s.files(a)[0].name,name);assert.deepEqual(Buffer.from(s.file(a,f.id).bytes),bytes);
  for(const n of ['../x.pdf','x\\a.pdf','bad\r\nname.pdf'])assert.throws(()=>s.saveFile(a,n,bytes));
 });

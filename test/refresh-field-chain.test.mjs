@@ -27,12 +27,13 @@ test('user HTTP refresh parses new and changed official fixtures through merge a
  t.after(async()=>{await new Promise(r=>server.close(r));store.close();});
  const origin=`http://127.0.0.1:${server.address().port}`;let auth={};
  async function call(path,value){const r=await fetch(origin+path,{method:value===undefined?'GET':'POST',headers:{Origin:origin,...auth,...(value===undefined?{}:{'Content-Type':'application/json'})},body:value===undefined?undefined:JSON.stringify(value)});const body=await r.json();assert.equal(r.status,200,JSON.stringify(body));return {r,body};}
+ async function refresh(){const r=await fetch(origin+'/api/recommendations/update',{method:'POST',headers:{Origin:origin,...auth,'Content-Type':'application/json'},body:JSON.stringify({trigger:'manual'})});assert.equal(r.status,202);assert.equal((await r.json()).reused,false);while((await call('/api/discovery/status')).body.running)await new Promise(r=>setTimeout(r,5));}
  const login=await call('/api/login',{username:'refresh-fixture',password});auth={Cookie:login.r.headers.get('set-cookie').split(';')[0],'X-CQ-CSRF':login.body.csrf};
- await call('/api/recommendations/refresh',{});
+ await refresh();
  let jobs=store.catalogue().jobs;assert.equal(jobs.length,1);assert.equal(jobs[0].workMode,'onsite');assert.deepEqual(jobs[0].durationInfo.windows[0].startOptions,['2027-05','2027-06']);assert.equal(detailCalls,1);
  // Ordinary near-term refresh reuses the full JD; parser still runs on cached prose.
- time+=61000;await call('/api/recommendations/refresh',{});assert.equal(detailCalls,1);assert.equal(store.catalogue().jobs[0].workMode,'onsite');
- revision=2;time+=25*60*60*1000;const renewed=await call('/api/login',{username:'refresh-fixture',password});auth={Cookie:renewed.r.headers.get('set-cookie').split(';')[0],'X-CQ-CSRF':renewed.body.csrf};await call('/api/recommendations/refresh',{});
+ time+=61000;await refresh();assert.equal(detailCalls,1);assert.equal(store.catalogue().jobs[0].workMode,'onsite');
+ revision=2;time+=25*60*60*1000;const renewed=await call('/api/login',{username:'refresh-fixture',password});auth={Cookie:renewed.r.headers.get('set-cookie').split(';')[0],'X-CQ-CSRF':renewed.body.csrf};await refresh();
  jobs=store.catalogue().jobs;assert.equal(jobs.length,3);assert.equal(detailCalls,4);
  const updated=jobs.find(j=>j.url.endsWith('/900001')),added=jobs.find(j=>j.url.endsWith('/900002')),unknown=jobs.find(j=>j.url.endsWith('/900003'));
  for(const j of [updated,added]){assert.equal(j.workMode,'hybrid');assert.deepEqual(j.durationInfo.windows[0].startOptions,['2027-06','2027-07']);assert.deepEqual(j.durationInfo.options,[16]);}

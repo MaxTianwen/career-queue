@@ -5,7 +5,6 @@ import {randomUUID} from 'node:crypto';
 import {resolve} from 'node:path';
 import {viewNavigation} from '../web/v2/page-stability.js';
 import {deadlineSummary} from '../web/v2/opportunity.js';
-import {checkAvailability} from '../src/availability.mjs';
 import {WorkspaceStore} from '../src/v2/store.mjs';
 import {citizenshipFacts} from '../src/citizenship.mjs';
 import {usRemoteEligibility} from '../src/job-country.mjs';
@@ -28,10 +27,6 @@ test('deadline summary keeps employer and each school deadline separate without 
  const card=deadlineSummary({hasPublic:true,deadline:'2027-01-01',schoolSources:[{schoolId:'900001',row:{deadlineText:'Oct 20, 2026'}},{schoolId:'900002',row:{deadline:'2026-10-21'}}]},new Date('2026-10-13T12:00:00Z'));
  assert.match(card.textContent,/官网截止：2027-01-01/);assert.match(card.textContent,/学校截止（900001）：Oct 20, 2026/);assert.match(card.textContent,/学校截止（900002）：2026-10-21/);assert.equal(card.children.length,3);
  }finally{globalThis.document=old;}
-});
-test('401 official API refusal is unknown with no alternate page attempt and does not mutate the job',async()=>{
- const job={company:'Synthetic',title:'Software Intern',url:'https://job-boards.greenhouse.io/synthetic/jobs/123',jd:'Existing reliable content'},before=structuredClone(job);let calls=0;
- const result=await checkAvailability(job,{fetchImpl:async()=>{calls++;return new Response('Authentication required',{status:401});}});assert.equal(result.status,'unknown');assert.equal(calls,1);assert.deepEqual(job,before);
 });
 test('copied school list preview, repeats, exact identities and correction preserve channel history',t=>{
  const s=new WorkspaceStore(resolve('output/test-runs',randomUUID(),'db.sqlite'),{now:()=>Date.parse('2026-10-13T12:00:00Z')});t.after(()=>s.close());const owner=randomUUID();s.db.prepare('INSERT INTO users(id,username,salt,password_hash) VALUES (?,?,?,?)').run(owner,owner,'synthetic','synthetic');

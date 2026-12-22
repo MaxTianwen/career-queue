@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { EMPLOYER_SOURCES, readEmployerBoard, fetchPinpoint, pinpointUrl } from '../src/discovery-sources.mjs';
 import { discover, SOURCE, officialJob, extractFacts } from '../src/discovery.mjs';
 import { postingUrl } from '../src/discovery-records.mjs';
-import { checkAvailability } from '../src/availability.mjs';
 
 const id = '11111111-2222-3333-4444-555555555555';
 const url = `https://www.lifeatvena.com/en/postings/${id}`;
@@ -33,15 +32,6 @@ test('Pinpoint refuses mismatched identifiers, conflicting structured jobs, main
   }
   await assert.rejects(fetchPinpoint({ url }, async () => new Response('', { status: 503 })), /503/);
   await assert.rejects(fetchPinpoint({ url }, async () => new Response('a'.repeat(2_000_001))), /过大/);
-});
-
-test('Pinpoint availability distinguishes matching content, explicit closure and access failure', async () => {
-  const open = await checkAvailability({ url }, { fetchImpl: async () => html({ ...ld, description: 'Software engineering requirements and responsibilities. '.repeat(5) }) });
-  assert.equal(open.status, 'open');
-  const closed = await checkAvailability({ url }, { fetchImpl: async () => new Response('<h1>This job is no longer available</h1>') });
-  assert.equal(closed.status, 'closed');
-  const denied = await checkAvailability({ url }, { fetchImpl: async () => new Response('', { status: 403 }) });
-  assert.equal(denied.status, 'unknown');
 });
 
 test('Pinpoint board preserves partial failures and does not infer dates or expose hidden salary', async () => {
