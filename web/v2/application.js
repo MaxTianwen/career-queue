@@ -1,3 +1,4 @@
+import { $, node as el } from './dom.js';
 import { renderBoard, renderWeek } from './application-board.js';
 import { applicationCells, renderApplicationTable, statusChannel, statusText } from './application-table.js';
 import {
@@ -9,12 +10,6 @@ import {
   stageBadge
 } from './application-tracker.js';
 import { readView as readDisplay, saveView } from './opportunity-view.js';
-const $ = selector => document.querySelector(selector);
-const el = (tag, text) => {
-  const node = document.createElement(tag);
-  node.textContent = text;
-  return node;
-};
 const channels = {
   unknown: '待确认',
   employer: '官网',

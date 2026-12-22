@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { fail } from './store.mjs';
+import { fail } from './store/shared.mjs';
 
 export async function renderPdf(file, python) {
   if (file.format !== 'pdf') fail(400, '申请材料需为 PDF');

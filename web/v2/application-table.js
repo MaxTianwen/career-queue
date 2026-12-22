@@ -1,3 +1,4 @@
+import { node as el } from './dom.js';
 import { dueLabel, stageBadge } from './application-tracker.js';
 import { channelLabel } from './requirements.js';
 import { safeHref } from './safe-url.js';
@@ -43,11 +44,6 @@ export function applicationCells(row) {
 }
 export function renderApplicationTable(container, rows, details, { track, today, total = rows.length } = {}) {
   container.replaceChildren();
-  const el = (tag, text) => {
-    const n = document.createElement(tag);
-    if (text !== undefined) n.textContent = text;
-    return n;
-  };
   if (!rows.length) {
     container.append(el('p', total ? '没有符合当前筛选的记录。' : '尚无已提交记录。'));
     return;

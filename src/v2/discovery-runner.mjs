@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { fail } from './store.mjs';
+import { fail } from './store/shared.mjs';
 
 // One runner per local workspace service: refreshes when the app is opened or on request.
 export class CatalogueRunner {

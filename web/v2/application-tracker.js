@@ -1,3 +1,4 @@
+import { node as el } from './dom.js';
 import { safeHref } from './safe-url.js';
 import { channelLabel } from './requirements.js';
 
@@ -22,12 +23,6 @@ export const GROUPS = [
   ['ended', '已结束']
 ];
 const DUE_SOON_DAYS = 3;
-const el = (tag, text, className) => {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-};
 const tracking = row =>
   row.tracking || { stage: 'submitted', stageLabel: '已提交', events: [], systemNotes: [], facts: {} };
 export function dueSoon(row, today) {

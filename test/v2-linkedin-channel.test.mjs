@@ -4,7 +4,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { WorkspaceStore, isLinkedInUrl } from '../src/v2/store.mjs';
+import { WorkspaceStore } from '../src/v2/store.mjs';
+import { isLinkedInUrl } from '../src/v2/store/shared.mjs';
 import { channelProgress, requiredChannels, channelLabel } from '../web/v2/requirements.js';
 import { applicationCells, statusChannel, statusText } from '../web/v2/application-table.js';
 
