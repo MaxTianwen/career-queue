@@ -74,6 +74,7 @@ There is no separate lint or typecheck command: run `node --check` on changed JS
 
 Detailed docs are in Chinese.
 
+- [Architecture](docs/architecture.md): modules, main data flows, tables and design reasons.
 - [Current workflow](docs/current-workflow.md)
 - [Changelog](CHANGELOG.md): changes by version since 2.11.
 - [Historical documents](docs/archive/): v1/v2 roadmaps, specs and release verification notes, kept for reference.

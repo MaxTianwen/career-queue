@@ -72,6 +72,7 @@ npm run test:serial
 
 ## 更多文档
 
+- [架构说明](docs/architecture.md)：模块、主要流程、数据表和设计理由。
 - [当前工作流](docs/current-workflow.md)
 - [版本记录](CHANGELOG.md)：2.11 以来各版本的改动。
 - [历史文档](docs/archive/)：v1 / v2 时代的路线图、规格与发布验证记录，仅供查阅。

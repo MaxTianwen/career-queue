@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { WorkspaceStore } from '../src/v2/store.mjs';
-import { claudeBrief, submissionLine } from '../web/v2/application.js';
+import { claudeBrief, submissionLine } from '../web/v2/submission-text.js';
 
 function fixture(t) {
   const store = new WorkspaceStore(resolve('output/test-runs', `v2-files-${randomUUID()}`, 'workspaces.sqlite'));

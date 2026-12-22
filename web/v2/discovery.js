@@ -1,4 +1,4 @@
-import { claudeBrief, copyText } from './application.js';
+import { claudeBrief, copyText } from './submission-text.js';
 import { $, node } from './dom.js';
 import { ringContext } from './match.js';
 import {

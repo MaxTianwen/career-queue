@@ -147,7 +147,25 @@ for (const width of [1280, 390]) {
     );
     await until('$("#submission-history").textContent.includes("Resume_Synthetic.pdf")');
     await idle();
-    await run('$("#back-opportunities").click();$("[data-tab=recommendations]").click()');
+
+    // Correct it here, then withdraw and restore it from the records page.
+    await run(
+      `globalThis.edit=(root,button,resumeName)=>{const e=[...root.querySelectorAll('details')].find(d=>[...d.children].some(b=>b.textContent===button));const inputs=e.querySelectorAll('input');if(resumeName)inputs[1].value=resumeName;e.querySelector('[type=checkbox]').checked=true;press(e,button);};edit($('#submission-history'),'保存更正','Resume_Corrected.pdf');0`
+    );
+    await until('$("#submission-history").textContent.includes("Resume_Corrected.pdf")');
+    await until('$("#applications-status").textContent.startsWith("更正已记录")');
+    await idle();
+    await run('$("#back-opportunities").click();$("[data-tab=applications]").click()');
+    await until('$("#applications-list .application-record-card")?.textContent.includes("Resume_Corrected.pdf")');
+    await check('the correction keeps its history', '$("#applications-list").textContent.includes("变更历史 · 1")');
+    await run('edit($("#applications-list"),"撤回误标已提交");0');
+    await until('$("#applications-history").textContent.includes("已撤回")');
+    await check('a withdrawn record leaves the list', '!$("#applications-list .application-record-card")');
+    await idle();
+    await run('edit($("#applications-history"),"确认实际提交，恢复记录");0');
+    await until('$("#applications-list .application-record-card") && !$("#applications-history").textContent');
+    await idle();
+    await run('$("[data-tab=recommendations]").click()');
     await until('titles()==="Analytics Intern 2027|Manual Intern 2027"');
     await run('scope("saved")');
     await check(
@@ -182,6 +200,29 @@ for (const width of [1280, 390]) {
       '!$("#school-status").closest("details") && $("#school-status").textContent.includes("已确认导入")'
     );
     await capture('school');
+
+    // A school submission asks which route the posting needs.
+    await run('press($("#school-jobs-list"),"加入岗位")');
+    await until(
+      '!$("#job-detail").hidden && $("#selected-job-summary").textContent.includes("School Software Intern")'
+    );
+    await idle();
+    await run('$("#open-record").click()');
+    await until('!$("#confirmation-form").elements.channel.disabled');
+    await run('$("#confirmation-form").elements.channel.value="school";$("#confirmation-form").requestSubmit();0');
+    await until('$("#submission-history").textContent.includes("更正")');
+    await idle();
+    await run('$("#back-opportunities").click();$("[data-tab=applications]").click()');
+    await until('$("#applications-list .channel-progress")');
+    await run(
+      '{const p=$("#applications-list .channel-progress");p.querySelector("select").value="school-only";press(p,"保存核对结果");}0'
+    );
+    await until('$("#applications-list .channel-progress")?.querySelector("select").value==="school-only"');
+    await idle();
+    await check(
+      'the confirmed route is kept',
+      '$("#applications-list .channel-progress").querySelector("strong").textContent.includes("仅")'
+    );
     await run('$("[data-tab=files]").click()');
     await check(
       'files offers only the resume upload',

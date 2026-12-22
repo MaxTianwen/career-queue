@@ -1,7 +1,7 @@
 import { jobCategory } from '../job-category.mjs';
 import { opportunityFacts } from '../../web/v2/opportunity.js';
 import { createHash } from 'node:crypto';
-import { postingUrl } from '../discovery-records.mjs';
+import { postingUrl } from '../posting-url.mjs';
 import { classifyResume } from '../resume-track.mjs';
 
 const norm = value =>

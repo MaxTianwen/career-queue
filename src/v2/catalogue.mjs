@@ -7,18 +7,23 @@ import { publicStructuredJob, publicJobIdentity } from '../public-structured-job
 import { EMPLOYER_SOURCES, readEmployerBoard, readPublicJson } from '../discovery-sources.mjs';
 import { classifyResume } from '../resume-track.mjs';
 import { extractDeadline, deadlineExpired } from '../deadlines.mjs';
-import { postingUrl } from '../discovery-records.mjs';
+import { postingUrl } from '../posting-url.mjs';
 import { digest, scoreFor, resumeProfile } from './resume.mjs';
-import { officialJob, SOURCE } from '../discovery.mjs';
+import { officialJob } from '../official-job.mjs';
 import { boardRegistry, readEmployerBoards } from '../employer-boards.mjs';
 import { collapseSamePostings } from './unified-opportunities.mjs';
 
 // Public index and employer boards; no personal v1 cache or Notion data.
-export const INDEX_SOURCE = { ...SOURCE, id: 'index' };
+export const INDEX_SOURCE = {
+  id: 'index',
+  name: 'Simplify / Pitt CSC · 2027 Internships',
+  url: 'https://github.com/SimplifyJobs/Summer2027-Internships',
+  dataUrl: 'https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json'
+};
 // Every employer board the index has linked for a Canadian role, read directly from the employer.
-export const BOARDS_SOURCE = { id: 'boards', name: '雇主招聘板直读', url: SOURCE.url };
+export const BOARDS_SOURCE = { id: 'boards', name: '雇主招聘板直读', url: INDEX_SOURCE.url };
 export async function readInternshipIndex(fetchImpl = fetch) {
-  const data = await readPublicJson(SOURCE.dataUrl, fetchImpl);
+  const data = await readPublicJson(INDEX_SOURCE.dataUrl, fetchImpl);
   if (!Array.isArray(data) || !data.length) throw new Error('公共索引格式异常');
   const jobs = [];
   let malformed = 0;
@@ -170,6 +175,128 @@ export async function readCatalogueDetail(raw, fetchImpl = fetch) {
       }
     : null;
 }
+const HOUR = 60 * 60 * 1000;
+// Reads posting details one at a time per host. A host that refuses access is not asked again, and after
+// an HTTP 429 the reads already queued for that host stop at once; there are no timers or automatic retries.
+class DetailReader {
+  constructor(read, cachedJobs, now) {
+    Object.assign(this, { read, now, queues: new Map(), rates: new Map() });
+    this.denied = new Set(cachedJobs.filter(accessDenied).map(accessScope));
+    for (const job of cachedJobs) {
+      const state = rateState(job),
+        scope = accessScope(job);
+      if (state && (!this.rates.has(scope) || state.nextRetryAt > this.rates.get(scope).nextRetryAt))
+        this.rates.set(scope, state);
+    }
+  }
+  refuses(job) {
+    return this.denied.has(accessScope({ ...job, detailFetchUrl: catalogueDetailTarget(job).url }));
+  }
+  async get(raw) {
+    const scope = accessScope({ ...raw, detailFetchUrl: catalogueDetailTarget(raw).url }),
+      earlier = this.queues.get(scope) || Promise.resolve(),
+      work = earlier.catch(() => {}).then(() => this.request(raw, scope));
+    this.queues.set(scope, work);
+    try {
+      return await work;
+    } finally {
+      if (this.queues.get(scope) === work) this.queues.delete(scope);
+    }
+  }
+  async request(raw, scope) {
+    if (accessDenied(raw) || this.denied.has(scope)) {
+      this.denied.add(scope);
+      throw Object.assign(new Error('此前访问被拒绝，停止自动重试'), { accessStopped: true });
+    }
+    const state = this.rates.get(scope);
+    if (state?.nextRetryAt > this.now)
+      throw Object.assign(new Error('来源返回 HTTP 429（冷却中，沿用已有正文）'), { detailRateLimit: state });
+    try {
+      const detail = await this.read(raw);
+      this.rates.delete(scope);
+      return detail;
+    } catch (error) {
+      if (error.status === 429 || /HTTP 429\b/.test(error.message)) {
+        error.detailRateLimit = nextRateLimit(error, state, this.now);
+        this.rates.set(scope, error.detailRateLimit);
+      } else if (/HTTP (?:401|403)\b/.test(error.message)) this.denied.add(scope);
+      throw error;
+    }
+  }
+}
+const DETAIL_FIELDS = [
+  'title',
+  'location',
+  'workMode',
+  'deadline',
+  'deadlineEvidence',
+  'jd',
+  'requisitionId',
+  'sourceEvidence',
+  'fieldEvidence',
+  'duration',
+  'durationText',
+  'durationMonths',
+  'durationRange',
+  'fullJd',
+  'jdCompleteness',
+  'officialTitle',
+  'durationSource',
+  'durationEvidence'
+];
+// A detail read in the last day is good enough to reuse.
+function freshDetail(previous, now) {
+  const age = now - Date.parse(previous?.sourceEvidence?.retrievedAt || previous?.sourceUpdatedAt || '');
+  return previous?.jd && !previous.detailError && !rateState(previous) && age >= 0 && age < 24 * HOUR;
+}
+// Fills in the full JD: from the last refresh, or from the employer unless it asked us to wait or stop.
+async function withDetail(job, { raw, source, previous, details, now }) {
+  if (freshDetail(previous, now)) {
+    const reusable = DETAIL_FIELDS.filter(
+      key => previous[key] && (!['deadline', 'deadlineEvidence'].includes(key) || !job.deadline)
+    );
+    return { ...job, ...Object.fromEntries(reusable.map(key => [key, previous[key]])) };
+  }
+  if (details.refuses(job))
+    return {
+      ...job,
+      detailFetchUrl: catalogueDetailTarget(job).url,
+      detailAccessDenied: true,
+      detailError: previous?.detailError || '此前访问被拒绝，停止自动重试'
+    };
+  if (previous?.detailRetryAt > now)
+    return {
+      ...job,
+      detailError: previous.detailError,
+      detailRetryAt: previous.detailRetryAt,
+      detailRateLimit: rateState(previous)
+    };
+  try {
+    const detail = await details.get(raw);
+    return detail?.jd
+      ? catalogueJob({ ...raw, ...detail }, source)
+      : { ...job, detailError: '来源暂未支持完整JD', detailRetryAt: now + HOUR };
+  } catch (error) {
+    return {
+      ...job,
+      detailFetchUrl: catalogueDetailTarget(job).url,
+      detailAccessDenied: Boolean(error.accessStopped) || /HTTP (?:401|403)\b/.test(error.message),
+      detailRateLimit: error.detailRateLimit || null,
+      detailError: '正文读取失败：' + error.message,
+      detailRetryAt: error.detailRateLimit?.nextRetryAt || now + HOUR
+    };
+  }
+}
+// Runs work(item) for every item, at most `width` at a time.
+async function inParallel(items, width, work) {
+  let next = 0;
+  const lane = async () => {
+    while (next < items.length) await work(items[next++]);
+  };
+  await Promise.all(Array.from({ length: width }, lane));
+}
+// One refresh: read every source, fill in details, and merge postings listed by several sources.
+// A source that fails is reported in `sources` and never stops the others.
 export async function fetchCatalogue({
   readBoard = readEmployerBoard,
   readDetail = readCatalogueDetail,
@@ -181,187 +308,74 @@ export async function fetchCatalogue({
 } = {}) {
   const jobs = new Map(),
     statuses = [],
-    cached = new Map(cachedJobs.map(j => [postingUrl(j.url), j]));
-  let cursor = 0;
+    cached = new Map(cachedJobs.map(j => [postingUrl(j.url), j])),
+    details = new DetailReader(readDetail, cachedJobs, now);
   // The board list comes from the index; the boards source waits for it (an empty list if the index failed).
   let registryReady;
   const registry = new Promise(resolve => (registryReady = resolve));
   if (!sources.some(s => s.id === 'index')) registryReady([]);
-  const deniedHosts = new Set(cachedJobs.filter(accessDenied).map(accessScope));
-  const rates = new Map(),
-    queues = new Map();
-  for (const job of cachedJobs) {
-    const state = rateState(job),
-      scope = accessScope(job);
-    if (state && (!rates.has(scope) || state.nextRetryAt > rates.get(scope).nextRetryAt)) rates.set(scope, state);
+  async function readSource(source) {
+    if (source.id === 'boards') return readBoards(await registry, fetch);
+    if (source.id !== 'index') return readBoard(source, fetch);
+    let result;
+    try {
+      return (result = await readIndex());
+    } finally {
+      registryReady(result?.registry || []);
+    }
   }
-  // Serialize detail reads per host so a 429 stops queued reads immediately; no timers or automatic retries.
-  async function scopedDetail(raw) {
-    const scope = accessScope({ ...raw, detailFetchUrl: catalogueDetailTarget(raw).url }),
-      prior = queues.get(scope) || Promise.resolve();
-    const work = prior
-      .catch(() => {})
-      .then(async () => {
-        if (accessDenied(raw) || deniedHosts.has(scope)) {
-          deniedHosts.add(scope);
-          const error = new Error('此前访问被拒绝，停止自动重试');
-          error.accessStopped = true;
-          throw error;
-        }
-        const state = rates.get(scope);
-        if (state?.nextRetryAt > now) {
-          const error = new Error('来源返回 HTTP 429（冷却中，沿用已有正文）');
-          error.detailRateLimit = state;
-          throw error;
-        }
+  // Adds one record to the result; null when it is not a posting in scope.
+  async function addPosting(raw, source) {
+    let job = catalogueJob(raw, source);
+    if (!job) return null;
+    if (!job.jd || raw.fullJd === false) {
+      // The index and an employer board often list the same posting; read its detail once.
+      const sibling = jobs.get(job.id);
+      job =
+        sibling?.jd && sibling.fullJd !== false
+          ? { ...sibling, source: job.source }
+          : await withDetail(job, { raw, source, previous: cached.get(job.url), details, now });
+      if (!job) return null;
+    }
+    job = explicitJobRequirements(job);
+    job.durationEvidence = job.durationEvidence || cached.get(job.url)?.durationEvidence;
+    job.durationInfo = durationFacts(job);
+    job.jobCategory = jobCategory(job);
+    const old = jobs.get(job.id),
+      keepOld = old && (source.id === 'index' || (!job.jd && old.jd) || (old.fullJd && !job.fullJd)),
+      lineage = [...new Map([...(old?.sources || []), job.source].map(s => [s.id, s])).values()];
+    jobs.set(job.id, { ...(keepOld ? old : job), sources: lineage });
+    return job;
+  }
+  await inParallel(sources, 2, async source => {
+    try {
+      const result = await readSource(source),
+        records = result.jobs || [];
+      let count = 0,
+        detailed = 0;
+      await inParallel(records, 3, async raw => {
         try {
-          const detail = await readDetail(raw);
-          rates.delete(scope);
-          return detail;
-        } catch (error) {
-          if (error.status === 429 || /HTTP 429\b/.test(error.message)) {
-            error.detailRateLimit = nextRateLimit(error, state, now);
-            rates.set(scope, error.detailRateLimit);
-          } else if (/HTTP (?:401|403)\b/.test(error.message)) deniedHosts.add(scope);
-          throw error;
+          const job = await addPosting(raw, source);
+          if (job) count++;
+          if (job?.jd) detailed++;
+        } catch {
+          /* An invalid external record cannot become an application URL. */
         }
       });
-    queues.set(scope, work);
-    try {
-      return await work;
-    } finally {
-      if (queues.get(scope) === work) queues.delete(scope);
+      statuses.push({
+        id: source.id,
+        name: source.id === 'boards' ? `${source.name}（${result.boards ?? 0} 个）` : source.name,
+        status: result.status,
+        raw: result.raw ?? records.length,
+        count,
+        detailed,
+        ...(Array.isArray(result.failedBoards) ? { failedBoards: result.failedBoards } : {}),
+        error: result.error ? '来源未能完整读取，请稍后重试' : null
+      });
+    } catch {
+      statuses.push({ id: source.id, name: source.name, status: 'failed', count: 0, error: '公开列表暂时不可读' });
     }
-  }
-  async function worker() {
-    while (cursor < sources.length) {
-      const source = sources[cursor++];
-      try {
-        let result;
-        if (source.id === 'index') {
-          try {
-            result = await readIndex();
-          } finally {
-            registryReady(result?.registry || []);
-          }
-        } else
-          result = source.id === 'boards' ? await readBoards(await registry, fetch) : await readBoard(source, fetch);
-        let selected = 0,
-          detailed = 0,
-          position = 0;
-        const records = result.jobs || [];
-        async function details() {
-          while (position < records.length) {
-            const raw = records[position++];
-            try {
-              let job = catalogueJob(raw, source);
-              // The index and an employer board often list the same posting; read its detail once.
-              const sibling = job && jobs.get(job.id);
-              if (job && sibling?.jd && sibling.fullJd !== false && (!job.jd || raw.fullJd === false))
-                job = { ...sibling, source: job.source };
-              else if (job && (!job.jd || raw.fullJd === false)) {
-                const previous = cached.get(job.url),
-                  age = now - Date.parse(previous?.sourceEvidence?.retrievedAt || previous?.sourceUpdatedAt || '');
-                if (
-                  previous?.jd &&
-                  !previous.detailError &&
-                  !rateState(previous) &&
-                  age >= 0 &&
-                  age < 24 * 60 * 60 * 1000
-                )
-                  job = {
-                    ...job,
-                    ...Object.fromEntries(
-                      [
-                        'title',
-                        'location',
-                        'workMode',
-                        'deadline',
-                        'deadlineEvidence',
-                        'jd',
-                        'requisitionId',
-                        'sourceEvidence',
-                        'fieldEvidence',
-                        'duration',
-                        'durationText',
-                        'durationMonths',
-                        'durationRange',
-                        'fullJd',
-                        'jdCompleteness',
-                        'officialTitle',
-                        'durationSource',
-                        'durationEvidence'
-                      ]
-                        .filter(k => previous[k] && (!['deadline', 'deadlineEvidence'].includes(k) || !job.deadline))
-                        .map(k => [k, previous[k]])
-                    )
-                  };
-                else if (deniedHosts.has(accessScope({ ...job, detailFetchUrl: catalogueDetailTarget(job).url })))
-                  job = {
-                    ...job,
-                    detailFetchUrl: catalogueDetailTarget(job).url,
-                    detailAccessDenied: true,
-                    detailError: previous?.detailError || '此前访问被拒绝，停止自动重试'
-                  };
-                else if (previous?.detailRetryAt > now)
-                  job = {
-                    ...job,
-                    detailError: previous.detailError,
-                    detailRetryAt: previous.detailRetryAt,
-                    detailRateLimit: rateState(previous)
-                  };
-                else
-                  try {
-                    const detail = await scopedDetail(raw);
-                    if (detail?.jd) job = catalogueJob({ ...raw, ...detail }, source);
-                    else job = { ...job, detailError: '来源暂未支持完整JD', detailRetryAt: now + 60 * 60 * 1000 };
-                  } catch (error) {
-                    const detailFetchUrl = catalogueDetailTarget(job).url;
-                    job = {
-                      ...job,
-                      detailFetchUrl,
-                      detailAccessDenied: Boolean(error.accessStopped) || /HTTP (?:401|403)\b/.test(error.message),
-                      detailRateLimit: error.detailRateLimit || null,
-                      detailError: '正文读取失败：' + error.message,
-                      detailRetryAt: error.detailRateLimit?.nextRetryAt || now + 60 * 60 * 1000
-                    };
-                  }
-              }
-              if (job) {
-                job = explicitJobRequirements(job);
-                job.durationEvidence = job.durationEvidence || cached.get(job.url)?.durationEvidence;
-                job.durationInfo = durationFacts(job);
-                job.jobCategory = jobCategory(job);
-                selected++;
-                if (job.jd) detailed++;
-                const old = jobs.get(job.id);
-                const lineage = [...new Map([...(old?.sources || []), job.source].map(s => [s.id, s])).values()];
-                const preferred =
-                  old && (source.id === 'index' || (!job.jd && old.jd) || (old.fullJd && !job.fullJd)) ? old : job;
-                jobs.set(job.id, { ...preferred, sources: lineage });
-              }
-            } catch {
-              /* An invalid external record cannot become an application URL. */
-            }
-          }
-        }
-        await Promise.all([details(), details(), details()]);
-        statuses.push({
-          id: source.id,
-          name: source.id === 'boards' ? `${source.name}（${result.boards ?? 0} 个）` : source.name,
-          status: result.status,
-          raw: result.raw ?? records.length,
-          count: selected,
-          detailed,
-          ...(Array.isArray(result.failedBoards) ? { failedBoards: result.failedBoards } : {}),
-          error: result.error ? '来源未能完整读取，请稍后重试' : null
-        });
-      } catch {
-        statuses.push({ id: source.id, name: source.name, status: 'failed', count: 0, error: '公开列表暂时不可读' });
-      }
-    }
-  }
-  await Promise.all([worker(), worker()]);
+  });
   return { jobs: collapseSamePostings([...jobs.values()]), sources: statuses, finishedAt: new Date().toISOString() };
 }
 export function recommend(jobs, preferences, resume, now = new Date()) {
