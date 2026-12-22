@@ -117,9 +117,6 @@ export class FileStore {
       ['submissions', '提交历史'],
       ['generated_resumes', '生成版本历史'],
       ['migration_receipts', '历史迁入记录'],
-      ['question_drafts', '申请问答'],
-      ['question_history', '申请问答历史'],
-      ['application_preparation', '申请准备记录'],
       ['offline_packets', '离线任务包']
     ]) {
       if (skip.includes(table)) continue;
