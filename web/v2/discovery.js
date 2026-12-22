@@ -117,7 +117,7 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
       (listed || !job.hasPublic ? '。' : '。按 JD 内容，它不符合当前的资格或截止条件，已不在“全部”中。');
   }
   function showSourceNotice(sources) {
-    const limited = sources.find(source => source.id === 'boards')?.limitedBoards || 0;
+    const limited = sources.reduce((sum, source) => sum + (source.limitedBoards || 0), 0);
     $('#source-notice').hidden = !limited;
     $('#source-notice').textContent = limited
       ? `Workday 正在限制程序读取：上次更新有 ${limited} 家公司没读到，它们已有的岗位会保留，之后刷新会少量重试。缺 JD 的岗位可以打开官网，把 JD 粘贴到卡片里。`

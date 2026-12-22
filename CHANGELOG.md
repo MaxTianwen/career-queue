@@ -1,5 +1,11 @@
 # 版本记录
 
+## 4.6.1 读取更多网站，识别更多时长写法（2026-12-22）
+- 新增读取 JD：UltiPro、BambooHR、Jobvite、所有 applytojob 和 Oracle 招聘页、Scotiabank、Grainger、Eaton，以及 Riot Games、Asana、Roblox、AlayaCare、ProCogia、Tower Research（加拿大）和嵌入式 Greenhouse 岗位。
+- 修复 Celestica 网址含逗号时读不到正文。
+- Genesys 失败的原因是它的招聘页也在 Workday 上，同样被限流；现在也会先等待再重试，并计入限流提示。
+- 时长新增识别“May – August 2027”、标题里的“(May - December 2027)”、“16 months starting May 2027”和特殊连字符的“4‑month”等写法。
+
 ## 4.6.0 读不到 JD 时也能用（2026-12-22）
 Workday 从 12 月起对大多数请求返回 HTTP 429，很多岗位没有 JD。
 - 缺 JD 的卡片上有“粘贴 JD”：从官网复制后直接保存，立即识别时长并评分。以后能读到官网正文时，以官网正文为准。

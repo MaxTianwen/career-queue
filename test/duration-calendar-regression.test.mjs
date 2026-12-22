@@ -66,3 +66,25 @@ test('spelled duration rejects experience, leave and initial weeks', () => {
   ])
     assert.deepEqual(durationFacts({ jd }).options.concat(durationFacts({ jd }).other), [], jd);
 });
+
+test('more employer wordings: starting dates, title months, term dates and typographic hyphens', () => {
+  const read = job => durationFacts({ title: 'Intern', ...job });
+  assert.deepEqual(read({ jd: 'This 4\u2011month work term offers exposure.' }).options, [4]);
+  assert.deepEqual(read({ jd: '16 months (required) starting May 2027 - August 2028' }).options, [16]);
+  assert.equal(read({ jd: 'Our 12-week program is designed to expose you to software.' }).other[0].value, 12);
+  const interval = job => read(job).intervals.map(i => [i.start, i.end]);
+  assert.deepEqual(interval({ title: 'Software Intern (May - December 2027)', jd: 'x' }), [['2027-05', '2027-12']]);
+  assert.deepEqual(interval({ jd: 'Term: May – August 2027' }), [['2027-05', '2027-08']]);
+  assert.deepEqual(interval({ jd: 'Work Term: May 2027 - August 2028' }), [['2027-05', '2028-08']]);
+  assert.deepEqual(interval({ jd: 'Winter 2027 term (January - April)' }), [['2027-01', '2027-04']]);
+  assert.deepEqual(interval({ jd: 'Program dates: Anticipated start June 17, 2027 through August 28th, 2027' }), [
+    ['2027-06-17', '2027-08-28']
+  ]);
+  for (const jd of [
+    '3+ months of experience in Python',
+    'One-week orientation and training program',
+    "4 weeks' paid vacation",
+    'Rotations of 12 weeks starting soon'
+  ])
+    assert.equal(read({ jd }).status, 'not_stated', jd);
+});

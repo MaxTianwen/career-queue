@@ -16,6 +16,8 @@ export function celesticaUrl(value) {
     )
       return null;
     if (!u.pathname.endsWith('/')) u.pathname += '/';
+    // The page writes a comma in its own address as %2C, the list does not.
+    u.pathname = u.pathname.replace(/%2C/gi, ',');
     u.search = '';
     u.hash = '';
     return u.href;

@@ -3,6 +3,7 @@ const STANDARD = [4, 8, 12, 16];
 const clean = s =>
   String(s || '')
     .replace(/\u00a0/g, ' ')
+    .replace(/[\u2010\u2011]/g, '-')
     .trim();
 // Validated, current school fields describe this position; generic JD policy does not.
 export function verifiedSchoolDisplay(job = {}) {
@@ -105,6 +106,10 @@ function readNumeric(job, found) {
 }
 function describesPlacement(text, m) {
   const { before, after } = around(text, m);
+  // "16 months (required) starting May 2027", "our 12-week program"
+  const saysSo =
+    /^\s*(?:\(\w+\)\s*)?starting\s+(?:in\s+)?[A-Z][a-z]+\s+20\d{2}/.test(after) ||
+    (/\bour\s*$/i.test(before) && /^[-\s]*program\b/i.test(after));
   return !(
     aboutApplication(before, after) ||
     /graduat.{0,50}(?:within|next|in)\s*$/i.test(before) ||
@@ -113,8 +118,11 @@ function describesPlacement(text, m) {
       after.slice(0, 42)
     ) ||
     aboutSomethingElse(before) ||
-    !/intern|co[ -]?op|work term|term\b|duration|placement|program.{0,20}(?:run|last)|contract|available|实习|时长/i.test(
-      before + m[0] + after
+    !(
+      saysSo ||
+      /intern|co[ -]?op|work term|term\b|duration|placement|program.{0,20}(?:run|last)|contract|available|实习|时长/i.test(
+        before + m[0] + after
+      )
     )
   );
 }
@@ -218,7 +226,7 @@ const CALENDAR = [
     ),
     m => [day(m[3], m[2], m[1]), day(m[6], m[5], m[4])]
   ],
-  [prose(String.raw`\bWork Term\s*:\s*MONTH\s*[-–]\s*MONTH\s+(20\d{2})`), m => [month(m[3], m[1]), month(m[3], m[2])]],
+  [prose(String.raw`\bTerm\s*:\s*MONTH\s*[-–]\s*MONTH\s+(20\d{2})`), m => [month(m[3], m[1]), month(m[3], m[2])]],
   [
     prose(
       String.raw`\bCo-op Duration\s+This opportunity runs from\s+MONTH\s+(20\d{2})\s+through\s+MONTH\s+(20\d{2})(?:, with some flexibility on start and end to accommodate academic schedules\.)?`
@@ -226,7 +234,7 @@ const CALENDAR = [
     m => [month(m[2], m[1]), month(m[4], m[3])]
   ],
   [
-    prose(String.raw`\b(?:Winter|Summer|Fall)\s+(20\d{2})\s+Term\s*\(MONTH\s+(?:to|through)\s+MONTH\)`),
+    prose(String.raw`\b(?:Winter|Summer|Fall)\s+(20\d{2})\s+Term\s*\(MONTH\s*(?:to|through|[-–])\s*MONTH\)`),
     m => [month(m[1], m[2]), month(m[1], m[3])]
   ],
   [
@@ -234,10 +242,34 @@ const CALENDAR = [
       String.raw`\b(?:Anticipated )?duration (?:will be )?from\s+MONTH\s+(?:through|to)\s+MONTH\s+(20\d{2})(?:\s*\(flexible\))?`
     ),
     m => [month(m[3], m[1]), month(m[3], m[2])]
+  ],
+  [
+    prose(String.raw`\bWork Term\s*:\s*MONTH\s+(20\d{2})\s*[-–]\s*MONTH\s+(20\d{2})`),
+    m => [month(m[2], m[1]), month(m[4], m[3])]
+  ],
+  [
+    prose(String.raw`\binternship term dates are from\s+MONTH\s*[-–]\s*MONTH\s+(20\d{2})`),
+    m => [month(m[3], m[1]), month(m[3], m[2])]
+  ],
+  [
+    prose(
+      String.raw`\binternship will begin\s+(?:(?:early|mid|late)\s+(?:to\s+(?:mid|late)\s+)?)?MONTH\s+(20\d{2})\s+and (?:go|run) (?:through|until)\s+MONTH\s+(20\d{2})`
+    ),
+    m => [month(m[2], m[1]), month(m[4], m[3])]
+  ],
+  [
+    prose(
+      String.raw`\bProgram dates\s*:\s*(?:Anticipated start\s+)?MONTH\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})\s+through\s+MONTH\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})`
+    ),
+    m => [day(m[3], m[1], m[2]), day(m[6], m[4], m[5])]
   ]
 ];
-function readCalendar(jd, found) {
-  for (const [pattern, dates] of CALENDAR)
+// "Software Intern (May - December 2027)"
+const TITLE_DATES = [
+  [prose(String.raw`\(MONTH\s*[-–]\s*MONTH\s+(20\d{2})\)`), m => [month(m[3], m[1]), month(m[3], m[2])]]
+];
+function readCalendar(jd, found, field = 'jd', wordings = CALENDAR) {
+  for (const [pattern, dates] of wordings)
     for (const m of jd.matchAll(pattern)) {
       const [start, end] = dates(m),
         precision = start.length === 10 ? 'day' : 'month';
@@ -245,7 +277,7 @@ function readCalendar(jd, found) {
       if (precision === 'day' && !(realDay(start) && realDay(end))) continue;
       const value = { start, end, precision, raw: m[0] };
       found.intervals.push(value);
-      found.add('jd', m[0], { kind: 'calendar-interval', ...value });
+      found.add(field, m[0], { kind: 'calendar-interval', ...value });
     }
 }
 // Explicit month alternatives are availability windows, never an inferred school term.
@@ -282,6 +314,7 @@ export function durationFacts(job = {}) {
   if (found.empty) readStructured(job, found);
   readLabelledDates(jd, found);
   readSpelledOut(jd, found);
+  readCalendar(clean(job.title), found, 'title', TITLE_DATES);
   readCalendar(jd, found);
   readWindows(jd, found);
   const { ranges, other, intervals, windows, evidence, review } = found,
