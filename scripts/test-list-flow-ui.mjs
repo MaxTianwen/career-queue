@@ -1,5 +1,6 @@
 // Local Edge walk through the single opportunity list, posting detail and school import (synthetic account).
 import { testBrowser } from './helpers/test-browser.mjs';
+import { removeRunFolder } from './helpers/run-folder.mjs';
 import { waitForDevToolsPort } from './helpers/browser-devtools.mjs';
 import { startWorkspace } from '../src/v2/server.mjs';
 import { WorkspaceStore } from '../src/v2/store.mjs';
@@ -316,3 +317,4 @@ for (const width of [1280, 390]) {
   }
   console.log(JSON.stringify({ width, checks }));
 }
+await removeRunFolder(out);
