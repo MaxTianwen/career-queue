@@ -18,7 +18,7 @@ Open `http://127.0.0.1:4322/`. Create a local account with `npm run admin:v2`. I
 
 The running service backs up the database once a day into `private/v2-backups/` and keeps the newest seven automatic backups; manual backups from `npm run backup:v2` are never removed. The administrator panel shows the latest backup time.
 
-The interface follows the system light or dark setting. Colors come from one set of CSS variables at the top of `web/v2/editorial.css`, with a dark-mode override block at the end.
+The interface follows the system light or dark setting. Colors come from one set of CSS variables at the top of `web/v2/style.css`, with a dark-mode override block at the end.
 
 Resume text extraction, file preview and the full integration tests need Python. Set `python` to the absolute path of an installed Python in the private file `private/v2-local/runtime.json`, for example `{"python":"C:/path/to/python.exe"}`. Install its packages with `python -m pip install -r scripts/requirements-test.txt`. The file is not committed; keep any other fields already in it.
 

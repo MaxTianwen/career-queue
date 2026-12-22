@@ -1,4 +1,5 @@
 import { dueLabel, stageBadge } from './application-tracker.js';
+import { node as el } from './dom.js';
 
 // Kanban columns. Dragging a card into OA / 面试 / Offer records that stage for today;
 // "已结束" has several outcomes, so dropping there opens the follow-up dialog instead.
@@ -12,12 +13,6 @@ export const BOARD_COLUMNS = [
 const MOVABLE = new Set(['oa', 'interview', 'offer']);
 const WEEK_DAYS = 7;
 
-const el = (tag, text, className) => {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-};
 const daysUntil = (due, today) => Math.round((Date.parse(due.slice(0, 10)) - Date.parse(today)) / 86400000);
 
 export function boardColumn(row) {

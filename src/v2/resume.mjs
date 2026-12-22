@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { buildResumeProfile, matchJob } from '../matching.mjs';
-import { fail } from './store.mjs';
+import { fail } from './store/shared.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 export const digest = sha256;

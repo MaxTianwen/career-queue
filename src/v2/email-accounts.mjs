@@ -1,6 +1,6 @@
 import { sha256 as digest } from '../hash.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { credentials, key, fail } from './store.mjs';
+import { credentials, key, fail } from './store/shared.mjs';
 
 const generic = { ok: true, message: '若信息符合条件，邮件将发送到该邮箱。请检查垃圾箱；未收到可在60秒后重试。' };
 const invalid = () =>

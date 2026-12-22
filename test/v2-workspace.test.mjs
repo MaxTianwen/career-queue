@@ -6,7 +6,8 @@ import { resolve } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { workspaceServer } from '../src/v2/server.mjs';
-import { WorkspaceStore, SESSION_MS, FILE_BYTES } from '../src/v2/store.mjs';
+import { WorkspaceStore } from '../src/v2/store.mjs';
+import { SESSION_MS, FILE_BYTES } from '../src/v2/store/shared.mjs';
 import { catalogueJob, fetchCatalogue, recommend } from '../src/v2/catalogue.mjs';
 import { scoreFor } from '../src/v2/resume.mjs';
 
@@ -367,9 +368,9 @@ test('v2 public refresh and repeated saves are independent from owner notes and 
   };
   assert.deepEqual(await refresh(a), { reused: false, last: 'done' });
   assert.deepEqual(await refresh(b), { reused: true, last: 'done' });
-  const saved = (await f.call(`/api/recommendations/${publicJob.id}/save`, { method: 'POST', auth: a, value: {} })).data;
+  const saved = (await f.call(`/api/recommendations/${publicJob.id}/prepare`, { method: 'POST', auth: a, value: {} })).data;
   await f.call(`/api/jobs/${saved.id}`, { method: 'PUT', auth: a, value: { ...saved, notes: 'Keep private note', jd: 'My corrected JD' } });
-  const repeated = (await f.call(`/api/recommendations/${publicJob.id}/save`, { method: 'POST', auth: a, value: {} })).data;
+  const repeated = (await f.call(`/api/recommendations/${publicJob.id}/prepare`, { method: 'POST', auth: a, value: {} })).data;
   assert.equal(repeated.id, saved.id); assert.equal(repeated.notes, 'Keep private note'); assert.equal(repeated.jd, 'My corrected JD');
   assert.deepEqual((await f.call('/api/jobs', { auth: b })).data, []);
   time += 61000;
@@ -584,7 +585,7 @@ test('v2 usability assets load and repeated save prepares one persistent unsubmi
   assert.ok(candidate);
   const db = new WorkspaceStore(f.database);
   db.saveCatalogue({jobs:[candidate],sources:[],finishedAt:new Date().toISOString()}); db.close();
-  const results = await Promise.all([1,2].map(() => f.call(`/api/recommendations/${candidate.id}/save`,{method:'POST',auth:a,value:{}})));
+  const results = await Promise.all([1,2].map(() => f.call(`/api/recommendations/${candidate.id}/prepare`,{method:'POST',auth:a,value:{}})));
   for(const response of results) assert.equal(response.status,200,response.text);
   assert.equal(results[0].data.id,results[1].data.id);
   const id=results[0].data.id;
@@ -761,7 +762,7 @@ test('opening refresh HTTP is asynchronous and coalesces accounts/tabs',async t=
  const first=await post(a);assert.equal(first.status,202);assert.equal(first.data.refreshing,true);assert.equal((await post(b)).data.reused,true);assert.equal(calls,1);assert.equal((await f.call('/api/recommendations',{auth:a})).status,200);
  release();for(let i=0;i<20;i++){const state=(await f.call('/api/discovery/status',{auth:a})).data;if(!state.running)break;await new Promise(r=>setTimeout(r,5));}
  assert.equal((await post(a)).data.reused,true);assert.equal(calls,1);
- const html=(await f.call('/')).text,code=(await f.call('/app.js')).text;assert.doesNotMatch(html,/id="discovery-toggle"|id="discovery-reload"/);assert.match(html,/id="refresh-status"/);assert.match(code,/updates.refresh\('open'\)/);assert.equal((await f.call('/refresh-controller.js')).status,200);
+ const html=(await f.call('/')).text,code=(await f.call('/discovery.js')).text;assert.doesNotMatch(html,/id="discovery-toggle"|id="discovery-reload"/);assert.match(html,/id="refresh-status"/);assert.match(code,/updates.refresh\('open'\)/);assert.equal((await f.call('/refresh-controller.js')).status,200);
 });
 
 test('school list HTTP writes require confirmed current preview and replay a lost response exactly',async t=>{

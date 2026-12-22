@@ -1,7 +1,8 @@
+import { $ } from './dom.js';
+
 // Private passive previews only: no iframe, HTML injection, object URL or persistent cache.
 export function filePreview({ load, download }) {
-  const $ = s => document.querySelector(s),
-    dialog = $('#file-preview-dialog'),
+  const dialog = $('#file-preview-dialog'),
     content = $('#file-preview-content'),
     status = $('#file-preview-status'),
     closeButton = $('#file-preview-close'),

@@ -1,5 +1,5 @@
 import { sha256 as hash } from '../hash.mjs';
-import { fail, textField, FILE_BYTES } from './store.mjs';
+import { fail, textField, FILE_BYTES } from './store/shared.mjs';
 
 const digest = value => hash(JSON.stringify(value));
 
