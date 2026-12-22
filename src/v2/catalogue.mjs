@@ -304,6 +304,7 @@ export async function fetchCatalogue({
   readBoards = readEmployerBoards,
   sources = [INDEX_SOURCE, ...EMPLOYER_SOURCES, BOARDS_SOURCE],
   cachedJobs = [],
+  boardPauses = {},
   now = Date.now()
 } = {}) {
   const jobs = new Map(),
@@ -315,7 +316,11 @@ export async function fetchCatalogue({
   const registry = new Promise(resolve => (registryReady = resolve));
   if (!sources.some(s => s.id === 'index')) registryReady([]);
   async function readSource(source) {
-    if (source.id === 'boards') return readBoards(await registry, fetch);
+    if (source.id === 'boards') {
+      const result = await readBoards(await registry, fetch, { pauses: boardPauses });
+      boardPauses = result.pauses || boardPauses;
+      return result;
+    }
     if (source.id !== 'index') return readBoard(source, fetch);
     let result;
     try {
@@ -370,13 +375,19 @@ export async function fetchCatalogue({
         count,
         detailed,
         ...(Array.isArray(result.failedBoards) ? { failedBoards: result.failedBoards } : {}),
+        ...(result.limited ? { limitedBoards: result.limited } : {}),
         error: result.error ? '来源未能完整读取，请稍后重试' : null
       });
     } catch {
       statuses.push({ id: source.id, name: source.name, status: 'failed', count: 0, error: '公开列表暂时不可读' });
     }
   });
-  return { jobs: collapseSamePostings([...jobs.values()]), sources: statuses, finishedAt: new Date().toISOString() };
+  return {
+    jobs: collapseSamePostings([...jobs.values()]),
+    sources: statuses,
+    boardPauses,
+    finishedAt: new Date().toISOString()
+  };
 }
 export function recommend(jobs, preferences, resume, now = new Date()) {
   if (preferences.jobTypes && !['intern', 'co-op', 'intern,co-op'].includes(preferences.jobTypes)) return [];

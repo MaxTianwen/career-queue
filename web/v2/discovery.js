@@ -1,5 +1,6 @@
 import { claudeBrief, copyText } from './submission-text.js';
 import { $, node } from './dom.js';
+import { pasteJdForm } from './paste-jd.js';
 import { ringContext } from './match.js';
 import {
   countryCountSummary,
@@ -48,7 +49,10 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
     listScope = 'all',
     statusRevision = 0,
     refreshing = false,
-    listRevision = 0;
+    listRevision = 0,
+    missingJdOnly = false;
+  // Pasted text not saved yet, by posting; a refresh redraws the cards but keeps it.
+  const jdDrafts = new Map();
   const discoveryFilters = mountFilters($('#discovery-filters'), () => {
     visible = 20;
     draw();
@@ -90,6 +94,34 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
       jobsChanged();
       $('#job-list-status').textContent = hidden ? '已隐藏；可在“已隐藏”中恢复。投递记录保留。' : '已恢复到岗位列表。';
     });
+  }
+  // Save the pasted JD with the posting (saving the posting first if needed), then show its new score.
+  async function savePastedJd(job, savedJob, jd) {
+    const saved = savedJob
+      ? await api('/api/jobs/' + savedJob.id)
+      : await api(`/api/recommendations/${job.id}/prepare`, { method: 'POST', value: {} });
+    const { company, title, location, url, notes } = saved;
+    const result = await api('/api/jobs/' + saved.id, {
+      method: 'PUT',
+      value: { company, title, location, url, notes, jd }
+    });
+    jdDrafts.delete(job.id);
+    state.jobs = [result, ...state.jobs.filter(row => row.id !== result.id)];
+    if (detail.selectedId() === result.id) detail.select(result);
+    await load();
+    const listed = state.recommendations.find(row => row.draftIds?.includes(result.id));
+    const score = (listed || result).match?.score;
+    $('#job-list-status').textContent =
+      `已保存 ${result.company} · ${result.title} 和 JD` +
+      (Number.isFinite(score) ? `，匹配分 ${score}` : '') +
+      (listed || !job.hasPublic ? '。' : '。按 JD 内容，它不符合当前的资格或截止条件，已不在“全部”中。');
+  }
+  function showSourceNotice(sources) {
+    const limited = sources.find(source => source.id === 'boards')?.limitedBoards || 0;
+    $('#source-notice').hidden = !limited;
+    $('#source-notice').textContent = limited
+      ? `Workday 正在限制程序读取：上次更新有 ${limited} 家公司没读到，它们已有的岗位会保留，之后刷新会少量重试。缺 JD 的岗位可以打开官网，把 JD 粘贴到卡片里。`
+      : '';
   }
   function showRefresh(data) {
     const el = $('#refresh-status'),
@@ -161,6 +193,7 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
     state.jobs = saved;
     loaded(Boolean(data.finishedAt) || data.jobs.length > 0);
     refreshBatch = data.refreshBatch || null;
+    showSourceNotice(data.sources);
     $('#recommendation-status').textContent = data.unsupportedType
       ? '以前保存的职位类型偏好不在支持范围内，因此没有结果。'
       : data.finishedAt
@@ -193,7 +226,10 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
       filters = { ...discoveryFilters(), now },
       entries = listEntries(),
       candidates = entries.map(entry => entry.job),
-      matching = entries.filter(entry => matchesOpportunity(entry.job, filters));
+      filtered = entries.filter(entry => matchesOpportunity(entry.job, filters)),
+      missing = filtered.filter(entry => !entry.job.jd?.trim());
+    if (!missing.length) missingJdOnly = false;
+    const matching = missingJdOnly ? missing : filtered;
     let available = matching;
     if (listScope === 'all') {
       const byJob = new Map(matching.map(entry => [entry.job, entry]));
@@ -207,6 +243,8 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
     $('#recommendations-list').append(
       node('p', `${available.length} 个机会 · 显示 ${Math.min(available.length, visible)} 个`, 'list-meta')
     );
+    $('#missing-jd-toggle').hidden = !missing.length;
+    $('#missing-jd-toggle').textContent = missingJdOnly ? '显示全部岗位' : `只看缺 JD 的 ${missing.length} 个岗位`;
     if (refreshBatch && listScope === 'all') {
       $('#recommendations-list').append(
         node(
@@ -364,6 +402,18 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
     );
     actions.append(copy);
     if (!savedJob?.submitted) actions.append(submitted);
+    if (!job.jd?.trim())
+      actions.prepend(
+        pasteJdForm({
+          drafts: jdDrafts,
+          id: job.id,
+          status,
+          save: async jd => {
+            if (savedJob && detail.selectedId() === savedJob.id && !detail.allowSwitch()) return;
+            await savePastedJd(job, savedJob, jd);
+          }
+        })
+      );
     if (savedJob && listScope !== 'all') {
       const hide = node('button', savedJob.hidden ? '恢复' : '隐藏', 'quiet');
       hide.type = 'button';
@@ -374,6 +424,11 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
     card.append(cardDetail(job), actions, status);
     return card;
   }
+  $('#missing-jd-toggle').addEventListener('click', () => {
+    missingJdOnly = !missingJdOnly;
+    visible = 20;
+    draw();
+  });
   function showUpdateProgress() {
     const panel = $('#update-details');
     panel.open = true;
@@ -398,6 +453,9 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
     clear() {
       updates.stop();
       refreshBatch = null;
+      missingJdOnly = false;
+      jdDrafts.clear();
+      $('#source-notice').hidden = true;
       setListScope('all');
       for (const id of ['recommendations-list', 'source-status', 'discovery-history']) $('#' + id).replaceChildren();
     }
