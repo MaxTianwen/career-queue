@@ -27,6 +27,7 @@ Resume text extraction, file preview and the full integration tests need Python.
 **Discover postings**
 - A refresh reads the public internship index plus about 260 employer job boards it links to (Workday, Greenhouse, Lever, Ashby). Sources are merged and de-duplicated, and failures are recorded.
 - Current scope: postings that start in Summer or Fall 2027. Winter-only postings are hidden; postings that don't state a start term stay, marked for review.
+- One posting list with three views: all, saved and hidden (全部 / 已保存 / 已隐藏). Postings you add by hand are included; submitted ones stay under saved with a mark.
 - Filter by country (Canada by default), category (CS / Data & business analytics / Hardware & embedded), term, duration, posting date and location, in card or table view.
 - Unknown facts stay unknown. Location or vague wording is never read as work authorization. Explicit citizenship or status requirements are excluded by account rules, with the source text kept as evidence.
 
@@ -44,7 +45,7 @@ Resume text extraction, file preview and the full integration tests need Python.
 
 **Applying**
 - "复制给 Claude" (copy for Claude) on a posting card or the posting page copies the company, title, link and full job description, so you can tailor a resume and cover letter outside the app and apply.
-- After applying, "记录已投递" (record application) on the posting page takes the channel, date and the file names of the resume and cover letter you sent (type them or use "选择文件" to fill the name in). Only names are stored; files are not uploaded. The names appear in the records, the Excel export and Notion (Resume / Cover letter columns).
+- After applying, "已投递？" on a posting card or "记录已投递" (record application) on the posting page takes the channel, date and the file names of the resume and cover letter you sent (type them or use "选择文件" to fill the name in). Only names are stored; files are not uploaded. The names appear in the records, the Excel export and Notion (Resume / Cover letter columns).
 - Records can be corrected or withdrawn if marked by mistake; earlier values stay in the change history.
 
 **Baseline resume and files**

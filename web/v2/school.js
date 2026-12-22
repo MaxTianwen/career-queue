@@ -476,11 +476,14 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
         )
       );
   }
-  async function refresh() {
-    records = await api('/api/school');
-    const history = await api('/api/school/history');
+  function drawSaved(rows, history) {
+    records = rows;
     drawRecords();
     drawHistory(history);
+    $('#school-tab').hidden = !rows.length && !history.events.length && !history.sources.length && !preview;
+  }
+  async function refresh() {
+    drawSaved(...(await Promise.all([api('/api/school'), api('/api/school/history')])));
     $('#school-status').textContent =
       `已读取 ${records.length} 条学校关联。${maintenance ? '维护草稿已保留；不会自动接受新的记录版本。' : ''}`;
   }
@@ -493,9 +496,16 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
   }
   async function readOpportunities(current) {
     const revision = ++refreshRevision;
-    const [rows, excluded] = await Promise.all([api('/api/school/opportunities'), api('/api/eligibility/exclusions')]);
+    const [rows, excluded, links, history] = await Promise.all([
+      api('/api/school/opportunities'),
+      api('/api/eligibility/exclusions'),
+      api('/api/school'),
+      api('/api/school/history')
+    ]);
     if (!current() || revision !== refreshRevision) return;
     opportunities = rows;
+    drawSaved(links, history);
+    if (!rows.length) $('#school-import').open = true;
     const schoolExcluded = excluded.filter(r => r.schoolIds.length);
     $('#school-eligibility-note').hidden = !schoolExcluded.length;
     $('#school-eligibility-exclusions').replaceChildren(
@@ -663,7 +673,12 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
       originalText = draft.text;
       limit = 20;
       // Only surface the comparison when some row still needs a decision; the list import itself is already saved.
-      $('#school-preview').hidden = !preview.rows.some(needsAttention);
+      const conflicts = preview.rows.some(needsAttention);
+      $('#school-preview').hidden = !conflicts;
+      if (conflicts) {
+        $('#school-tab').hidden = false;
+        $('#school-tab').open = true;
+      }
       $('#school-preview-filter').value = 'attention';
       $('#school-warnings').replaceChildren(...preview.errors.map(v => node('p', v)));
       drawPreview();
@@ -671,6 +686,7 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
         await refreshOpportunities();
         await refresh();
         await jobsChanged();
+        $('#school-import').open = false;
         $('#school-status').textContent =
           `已确认导入 / 更新 ${updated.updated} 条；新增学校提交记录 ${updated.submissions.added} 条。`;
       } catch {
@@ -727,6 +743,8 @@ export function schoolWorkspace({ api, action, chooseJob, jobsChanged, readView 
       cancelListPreview();
       refreshRevision++;
       opportunities = [];
+      $('#school-tab').hidden = true;
+      $('#school-tab').open = $('#school-import').open = false;
       $('#school-jobs-list').replaceChildren();
       $('#school-jobs-status').textContent = '';
       closeMaintenance();
