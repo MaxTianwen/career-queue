@@ -15,19 +15,30 @@ export class CatalogueStore {
     // A partial/failed source cannot erase its last successful records.
     const old = this.catalogue(),
       sources = new Map(result.sources.map(source => [source.id, source]));
+    const notItsTurn = job =>
+      (job.sources || [job.source]).some(source => sources.get(source.id)?.postponedBoards?.includes(job.boardId));
     const jobs = new Map(
       old.jobs
-        .filter(job =>
-          (job.sources || [job.source]).some(source => {
-            const status = sources.get(source.id);
-            if (!status || status.status === 'complete') return !status;
-            // The boards source is many boards: keep only records from the boards that failed this time.
-            return source.id === 'boards' && Array.isArray(status.failedBoards)
-              ? status.failedBoards.includes(job.boardId)
-              : true;
-          })
+        .filter(
+          job =>
+            notItsTurn(job) ||
+            (job.sources || [job.source]).some(source => {
+              const status = sources.get(source.id);
+              if (!status || status.status === 'complete') return !status;
+              // The boards source is many boards: keep only records from the boards that failed this time.
+              return source.id === 'boards' && status.status !== 'failed' && Array.isArray(status.failedBoards)
+                ? status.failedBoards.includes(job.boardId)
+                : true;
+            })
         )
-        .map(job => [job.id, { ...job, sourceUpdatedAt: job.sourceUpdatedAt || old.finishedAt || null, stale: true }])
+        .map(job => [
+          job.id,
+          {
+            ...job,
+            sourceUpdatedAt: job.sourceUpdatedAt || old.finishedAt || null,
+            stale: notItsTurn(job) ? job.stale : true
+          }
+        ])
     );
     const previous = new Map(old.jobs.map(job => [job.id, job]));
     const firstSeenById = { ...old.discoveryHistory?.firstSeenById };

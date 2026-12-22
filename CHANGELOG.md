@@ -1,5 +1,12 @@
 # 版本记录
 
+## 4.7.0 Workday 招聘板轮流读取（2026-12-22）
+每次打开应用都会刷新，之前每次都请求约 180 个 Workday 招聘板，容易触发限流。
+- 现在分批轮流：每小时最多读 30 个，同时最多 2 个。列表里已有岗位的公司约每天读一次，其余每 3 天一次；读取时间在重启后仍然有效。
+- 还没轮到的招聘板，已有岗位原样保留，不算读取失败，也不会标成“待核实”。
+- 读取岗位 JD 时，Workday 连续 5 次限流也会停止；下次从最久没试过的公司开始。
+- 修复：公共索引打不开时，来自招聘板的已有岗位会被误删；招聘板读到一半被限流时，没读到的岗位也会被误删。
+
 ## 4.6.1 读取更多网站，识别更多时长写法（2026-12-22）
 - 新增读取 JD：UltiPro、BambooHR、Jobvite、所有 applytojob 和 Oracle 招聘页、Scotiabank、Grainger、Eaton，以及 Riot Games、Asana、Roblox、AlayaCare、ProCogia、Tower Research（加拿大）和嵌入式 Greenhouse 岗位。
 - 修复 Celestica 网址含逗号时读不到正文。

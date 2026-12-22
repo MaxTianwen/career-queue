@@ -28,10 +28,10 @@ const accountRoute = router([...accountRoutes, ...jobRoutes, ...submissionRoutes
 // Largest JSON body accepted: a pasted school table, then a job description, then small forms.
 const inputLimit = path => (path.startsWith('/api/school') ? 1048576 : path.startsWith('/api/jobs') ? 262144 : 16384);
 
-// A refresh starts from what the last one read and which employers asked it to wait.
+// A refresh starts from what the last one read, when each board was read and which employers asked it to wait.
 function refreshCatalogue(store) {
-  const { jobs, boardPauses } = store.catalogue();
-  return fetchCatalogue({ cachedJobs: jobs, boardPauses });
+  const { jobs, boardPauses, boardVisits } = store.catalogue();
+  return fetchCatalogue({ cachedJobs: jobs, boardPauses, boardVisits });
 }
 export function workspaceServer({
   database = resolve(root, 'private/v2-local/workspaces.sqlite'),

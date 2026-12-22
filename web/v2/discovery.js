@@ -120,7 +120,7 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
     const limited = sources.reduce((sum, source) => sum + (source.limitedBoards || 0), 0);
     $('#source-notice').hidden = !limited;
     $('#source-notice').textContent = limited
-      ? `Workday 正在限制程序读取：上次更新有 ${limited} 家公司没读到，它们已有的岗位会保留，之后刷新会少量重试。缺 JD 的岗位可以打开官网，把 JD 粘贴到卡片里。`
+      ? `Workday 正在限制程序读取：上次更新有 ${limited} 家公司没读到，它们已有的岗位会保留，之后会分批重试。缺 JD 的岗位可以打开官网，把 JD 粘贴到卡片里。`
       : '';
   }
   function showRefresh(data) {

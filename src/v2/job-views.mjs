@@ -59,7 +59,7 @@ export class JobViews {
   }
   recommendations(owner) {
     return this.cached(owner, 'recommendations', () => {
-      const { discoveryHistory, boardPauses, ...catalogue } = this.store.catalogue();
+      const { discoveryHistory, boardPauses, boardVisits, ...catalogue } = this.store.catalogue();
       const open = this.store.pendingOpportunities(owner).filter(job => inOpportunityScope(job)),
         preferences = this.store.preferences(owner),
         cache = {};
