@@ -4,24 +4,7 @@ import { sha256 as hash } from '../../hash.mjs';
 import { key, SESSION_MS, fail, credentials } from './shared.mjs';
 
 export class AccountStore {
-  registrationOpen() {
-    return this.db.prepare("SELECT value FROM settings WHERE name='registration_open'").get().value === 1;
-  }
-  setRegistration(owner, open) {
-    this.security.admin(owner);
-    if (typeof open !== 'boolean') fail(400, '注册设置不正确');
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      this.db.prepare("UPDATE settings SET value=? WHERE name='registration_open'").run(open ? 1 : 0);
-      this.security.event(owner, open ? 'registration-opened' : 'registration-closed', 'registration');
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
-    return { registrationOpen: this.registrationOpen() };
-  }
-  // Local operator entry point only: never exposed by registration or any HTTP route.
+  // Local operator entry point only: no HTTP route creates an account.
   async createAdmin(input) {
     const { username, password } = credentials(input);
     if (this.db.prepare('SELECT id FROM users WHERE username=?').get(username))
@@ -39,46 +22,30 @@ export class AccountStore {
     if (this.authBusy >= 2) throw Object.assign(new Error('登录处理中，请稍后重试'), { status: 429, retryAfter: 2 });
     this.security.auth(username, source);
   }
-  async authenticate(input, register = false, source = 'local') {
+  async authenticate(input, source = 'local') {
     this.reserveAuth(input.username, source);
-    if (register && !input.invitation && !this.registrationOpen())
-      fail(403, '当前已关闭注册，请使用邀请或已有账号登录');
     const { username, password } = credentials(input);
     this.authBusy++;
     try {
-      let user = this.db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+      const user = this.db.prepare('SELECT * FROM users WHERE username = ?').get(username);
       const salt = user?.salt ?? randomBytes(16).toString('hex');
       const derived = await key(password, salt);
       const token = randomBytes(32).toString('hex'),
         csrf = randomBytes(32).toString('hex');
       this.db.exec('BEGIN IMMEDIATE');
       try {
-        if (register) {
-          const invite = input.invitation ? this.security.invitation(input.invitation, username) : null;
-          if (!invite && !this.registrationOpen()) fail(403, '当前已关闭注册，请使用邀请或已有账号登录');
-          if (user) fail(409, '此账号不可注册，请换一个账号或登录');
-          if (this.db.prepare("SELECT count(*) n FROM users WHERE role='member'").get().n >= 30)
-            fail(409, '试用名额已满（最多 30 个普通账号）；已有账号请返回登录，或稍后再试。停用账号仍保留名额。');
-          user = { id: randomUUID(), username, role: 'member' };
-          const result = this.db
-            .prepare('INSERT OR IGNORE INTO users(id,username,salt,password_hash) VALUES (?,?,?,?)')
-            .run(user.id, username, salt, derived.toString('hex'));
-          if (!result.changes) fail(409, '此账号不可注册，请换一个账号或登录');
-          if (invite) this.security.consume(invite, user.id);
-        } else {
-          if (!user || user.disabled_at !== null || !timingSafeEqual(derived, Buffer.from(user.password_hash, 'hex')))
-            fail(401, '账号或密码不正确');
-          const current = this.db
-            .prepare('SELECT password_hash,disabled_at,auth_revision FROM users WHERE id=?')
-            .get(user.id);
-          if (
-            !current ||
-            current.disabled_at !== null ||
-            current.auth_revision !== user.auth_revision ||
-            current.password_hash !== user.password_hash
-          )
-            fail(401, '账号状态或密码已变化，请重新登录');
-        }
+        if (!user || user.disabled_at !== null || !timingSafeEqual(derived, Buffer.from(user.password_hash, 'hex')))
+          fail(401, '账号或密码不正确');
+        const current = this.db
+          .prepare('SELECT password_hash,disabled_at,auth_revision FROM users WHERE id=?')
+          .get(user.id);
+        if (
+          !current ||
+          current.disabled_at !== null ||
+          current.auth_revision !== user.auth_revision ||
+          current.password_hash !== user.password_hash
+        )
+          fail(401, '账号状态或密码已变化，请重新登录');
         this.db.prepare('DELETE FROM sessions WHERE user_id=? OR expires<=?').run(user.id, this.now());
         this.db
           .prepare('INSERT INTO sessions VALUES (?,?,?,?)')

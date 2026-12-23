@@ -14,7 +14,7 @@ Requires Node.js 22.13+. From the project folder:
 npm run start:v2
 ```
 
-Open `http://127.0.0.1:4322/`. Create a local account with `npm run admin:v2`. If the background service is already running, just open the page. Since 3.0.0 the old v1 dashboard (port 4317) has been removed; this workspace is the only interface.
+Open `http://127.0.0.1:4322/`. Create a local account with `npm run admin:v2`; the page has no sign-up. Use `npm run recover:v2` if you forget the password. If the background service is already running, just open the page. Since 3.0.0 the old v1 dashboard (port 4317) has been removed; this workspace is the only interface.
 
 The running service backs up the database once a day into `private/v2-backups/` and keeps the newest seven automatic backups; manual backups from `npm run backup:v2` are never removed. The administrator panel shows the latest backup time.
 

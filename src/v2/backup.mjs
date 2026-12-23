@@ -43,9 +43,7 @@ function validate(db) {
     ])
   );
 }
-function revokeSecurity(db) {
-  if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='account_invitations' AND type='table'").get())
-    db.prepare('UPDATE account_invitations SET revoked=? WHERE used_by IS NULL AND revoked IS NULL').run(Date.now());
+function clearLimits(db) {
   if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='security_limits' AND type='table'").get())
     db.exec('DELETE FROM security_limits');
 }
@@ -77,7 +75,7 @@ export async function backupWorkspace(source, destination) {
     snapshot.exec(
       'PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; BEGIN; DELETE FROM sessions; DELETE FROM pdf_reviews; DELETE FROM auth_attempts; COMMIT;'
     );
-    revokeSecurity(snapshot);
+    clearLimits(snapshot);
     validate(snapshot);
   } finally {
     snapshot.close();
@@ -126,11 +124,7 @@ export async function restoreWorkspace(source, destination) {
     restored.exec(
       'PRAGMA secure_delete=ON; BEGIN; DELETE FROM sessions; DELETE FROM pdf_reviews; DELETE FROM auth_attempts; COMMIT;'
     );
-    revokeSecurity(restored);
-    // A restored copy must not reopen enrollment merely because the source allowed it.
-    restored
-      .prepare("INSERT INTO settings(name,value) VALUES('registration_open',0) ON CONFLICT(name) DO UPDATE SET value=0")
-      .run();
+    clearLimits(restored);
   } finally {
     restored.close();
   }

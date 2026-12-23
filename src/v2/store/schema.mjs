@@ -31,6 +31,7 @@ export function installAccounts(db) {
       format TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, created INTEGER NOT NULL, bytes BLOB NOT NULL);
     CREATE INDEX IF NOT EXISTS files_owner ON files(user_id);`);
   addColumn(db, 'users', 'role', "TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('member','admin'))");
+  // Nothing reads this setting since 4.12.0; backups are still checked for the table.
   db.exec(`CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
     INSERT OR IGNORE INTO settings VALUES ('registration_open', 0);`);
 }

@@ -5,17 +5,17 @@ import { randomUUID } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { WorkspaceStore } from '../src/v2/store.mjs';
 import { backupWorkspace, restoreWorkspace } from '../src/v2/backup.mjs';
+import { addMember } from './helpers/accounts.mjs';
 
 const password = 'Synthetic backup password 2026!';
 async function fixture(t) {
   const folder = resolve('output/test-runs', `v2-backup-${randomUUID()}`),
     source = resolve(folder, 'live/workspaces.sqlite');
   const store = new WorkspaceStore(source);
-  store.db.prepare("UPDATE settings SET value=1 WHERE name='registration_open'").run();
   t.after(() => store.close());
   await store.createAdmin({ username: 'admin', password });
   const a = await store.authenticate({ username: 'admin', password }),
-    b = await store.authenticate({ username: 'member', password }, true);
+    b = await addMember(store, 'member', password);
   const owner = a.user.id,
     file = store.saveFile(owner, 'same-name.pdf', Buffer.from('%PDF-1.7 synthetic'));
   const parsed = store.saveParsed(owner, file.id, {
@@ -52,7 +52,6 @@ async function fixture(t) {
   store.db
     .prepare('UPDATE users SET preferences=? WHERE id=?')
     .run(JSON.stringify({ direction: 'data', locations: 'Toronto', jobTypes: 'intern' }), owner);
-  store.setRegistration(owner, false);
   store.saveJob(b.user.id, { company: 'Other Company', title: 'Other Job' });
   return { store, folder, source, owner, a, b, job, file };
 }
@@ -72,7 +71,6 @@ test('v2 live WAL backup restores independent data, bytes and history without re
   t.after(() => restored.close());
   assert.equal(restored.session(f.a.token), null);
   assert.equal(restored.db.prepare('SELECT count(*) n FROM pdf_reviews').get().n, 0);
-  assert.equal(restored.registrationOpen(), false);
   assert.equal((await restored.authenticate({ username: 'admin', password })).user.role, 'admin');
   assert.equal(restored.job(f.owner, f.job.id).notes, 'Keep my note');
   assert.equal(f.store.job(f.owner, f.job.id).notes, 'Changed after backup');

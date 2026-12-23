@@ -115,7 +115,7 @@ function renderTab(name) {
     applications: ['申请记录', '只记录真实提交；误标可以撤回。'],
     files: ['我的文件', '基准简历与存档的原文件。'],
     jobs: ['岗位详情', '看 JD 和匹配分，复制给 Claude 定制材料；投递后在这里登记。'],
-    security: ['账号设置', '管理本机账号。']
+    security: ['账号设置', '修改密码，查看数据备份。']
   };
   document.body.dataset.view = name;
   $('#view-title').textContent = labels[name]?.[0] || '工作区';
@@ -189,7 +189,6 @@ async function enter(result) {
   const captured = session.epoch;
   detail.select(null);
   $('#username').textContent = session.account.username + (session.account.role === 'admin' ? ' · 管理员' : '');
-  $('#admin-panel').hidden = session.account.role !== 'admin';
   $('#auth-form').reset();
   $('#auth').hidden = true;
   $('#workspace').hidden = false;
@@ -200,19 +199,17 @@ async function enter(result) {
   void resume.showBindings();
   void backgroundRead('#notice', () =>
     readView('basics', async current => {
-      const admin = session.account.role === 'admin';
-      const [rows, files, activeResume, registration, backup] = await Promise.all([
+      const [rows, files, activeResume, backup] = await Promise.all([
         api('/api/jobs'),
         api('/api/files'),
         api('/api/resume'),
-        admin ? api('/api/registration') : null,
-        admin ? api('/api/backup') : null
+        session.account.role === 'admin' ? api('/api/backup') : null
       ]);
       if (captured !== session.epoch || !current()) return;
       state.jobs = rows;
       drawOnboarding({ prepared: state.jobs.length > 0 });
       resume.show(files, activeResume);
-      accounts.showAdmin(registration, backup);
+      accounts.showBackup(backup);
       const draft = state.jobs.find(job => job.id === detail.draftId());
       if (draft && document.body.dataset.view === 'recommendations' && !detail.dirty()) detail.open(draft);
     })
@@ -247,10 +244,7 @@ document.addEventListener('visibilitychange', () => {
 async function boot() {
   setBusy(true);
   try {
-    const [settings, current] = await Promise.allSettled([api('/api/registration'), api('/api/session')]);
-    accounts.showRegistration(settings.status === 'fulfilled' ? settings.value : null);
-    if (current.status === 'rejected') throw current.reason;
-    await enter(current.value);
+    await enter(await api('/api/session'));
   } catch (error) {
     leave(error.message === '请重新登录' ? '' : `工作区读取失败：${error.message}`);
   } finally {

@@ -1,6 +1,6 @@
 # 架构说明
 
-这份文档用来快速看懂代码，也可以照着它给别人讲解。对应版本 4.11.1。
+这份文档用来快速看懂代码，也可以照着它给别人讲解。对应版本 4.12.0。
 
 ## 一句话
 
@@ -119,7 +119,7 @@ sequenceDiagram
 | `school_opportunities`、`school_links`、`school_changes` | 学校列表、与岗位的关联、关联的改动 |
 | `notion_sync` | 每条申请对应的 Notion 页面和上次推送的内容 |
 
-另有一些 3.x 留下的表（如 `materials`、`submissions`、`pdf_reviews`、`offline_*`）。对应功能已删除，旧数据仍保留；其中 `submissions` 的旧投递记录仍会显示。
+另有一些 3.x 留下的表（如 `materials`、`submissions`、`pdf_reviews`、`offline_*`）。对应功能已删除，旧数据仍保留；其中 `submissions` 的旧投递记录仍会显示。4.12.0 起，旧数据库里的邀请和账号管理记录（`account_invitations`、`security_events`）也不再使用。
 
 ## 为什么这样设计
 

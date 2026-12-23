@@ -45,14 +45,8 @@
                 minlength="12"
                 maxlength="128"
                 required /></label
-            ><label id="invitation-field" hidden
-              >邀请码<input name="invitation" autocomplete="off" maxlength="64" pattern="[a-f0-9]{64}" /><small
-                >仅用于指定账号，有效期24小时，使用后失效。</small
-              ></label
-            ><button id="auth-submit" class="primary">登录</button
-            ><button id="auth-toggle" type="button" class="quiet">没有账号？自行注册</button>
-            <p id="registration-status" class="muted">正在读取注册状态…</p>
-            <button id="auth-invite" type="button" class="quiet" hidden>已有邀请码？使用邀请注册</button>
+            ><button id="auth-submit" class="primary">登录</button>
+            <p class="muted">忘记密码？在本机项目目录运行 npm run recover:v2 查看恢复方法。</p>
             <p id="auth-status" role="status"></p>
           </form>
         </div>
@@ -84,9 +78,7 @@
 
         <section id="security-tab" class="panel narrow" hidden>
           <h2>修改密码</h2>
-          <p class="muted">
-            验证当前密码后修改，仅影响你自己的账号。成功后所有旧会话失效，需要重新登录；已保存资料和权限不变。
-          </p>
+          <p class="muted">验证当前密码后修改，成功后所有旧会话失效，需要重新登录；已保存资料和权限不变。</p>
           <form id="password-form">
             <label
               >当前密码<input
@@ -123,46 +115,13 @@
             <p id="password-status" role="status"></p>
           </form>
           <p class="muted">
-            忘记密码需要本机维护者恢复；网页管理员不能重置其他账号。初始登录信息文件不会自动更新，请使用自己设置的新密码。
+            忘记密码需要在本机恢复：在项目目录运行 npm run recover:v2
+            查看方法。初始登录信息文件不会自动更新，请使用自己设置的新密码。
           </p>
-          <details id="admin-panel" class="panel narrow" hidden>
-            <summary>管理员 · 注册与备份</summary>
+          <section id="backup-panel" hidden>
+            <h2>数据备份</h2>
             <p id="backup-status" class="muted"></p>
-            <form id="admin-form">
-              <label
-                >新账号注册<select name="registrationOpen">
-                  <option value="true">开放注册</option>
-                  <option value="false">关闭注册（已有账号可登录）</option>
-                </select></label
-              ><button class="primary">保存注册设置</button>
-              <p id="admin-status" role="status"></p>
-            </form>
-            <section id="account-management" hidden>
-              <h3>邀请与普通账号</h3>
-              <p>管理员不能查看其他人的私人岗位或材料。停用会立即结束此账号的会话，保留原数据；恢复后需重新登录。</p>
-              <form id="invite-form">
-                <label
-                  >受邀账号<input
-                    name="username"
-                    required
-                    pattern="[a-zA-Z0-9][a-zA-Z0-9_.-]{2,39}"
-                    maxlength="40"
-                    autocomplete="off" /></label
-                ><label class="check"
-                  ><input name="confirmed" type="checkbox" required />确认创建24小时有效、仅限此账号的一次性邀请</label
-                ><button type="submit">创建邀请</button>
-              </form>
-              <p id="security-status" role="status"></p>
-              <label id="invite-result" hidden
-                >邀请码（仅显示一次，请妥善交给受邀者）<input
-                  readonly
-                  autocomplete="off"
-                  aria-label="新邀请码" /></label
-              ><button id="security-reload" type="button">刷新邀请与账号</button>
-              <div id="invitation-list"></div>
-              <div id="account-list"></div>
-            </section>
-          </details>
+          </section>
         </section>
         <section id="jobs-tab" class="preparation-workspace" hidden>
           <aside class="panel" id="job-detail" hidden>

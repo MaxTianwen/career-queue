@@ -7,8 +7,9 @@ import { WorkspaceStore } from '../src/v2/store.mjs';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { spawn } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { addMemberTo } from '../test/helpers/accounts.mjs';
 
 await mkdir('output', { recursive: true });
 const out = await mkdtemp(resolve('output', 'list-flow-ui-'));
@@ -49,9 +50,11 @@ const limited = {
 for (const width of [1280, 390]) {
   let found = { jobs, sources: [{ ...source, status: 'complete' }] };
   const database = resolve(out, `ui-${width}.sqlite`);
-  const store = new WorkspaceStore(database);
-  const admin = await store.createAdmin({ username: 'operator', password });
-  const { code } = store.security.issue(admin.id, { username: 'alice', confirmed: true, requestId: randomUUID() });
+  let store = new WorkspaceStore(database);
+  await store.createAdmin({ username: 'operator', password });
+  store.close();
+  await addMemberTo(database, 'alice', password);
+  store = new WorkspaceStore(database);
   store.saveCatalogue({ jobs, sources: [{ ...source, status: 'complete' }] });
   store.close();
   const server = await startWorkspace({
@@ -133,10 +136,10 @@ for (const width of [1280, 390]) {
       globalThis.press=(root,text)=>[...root.querySelectorAll('button')].find(b=>b.textContent===text).click();
       globalThis.scope=name=>$('[data-scope='+name+']').click();0`;
     await run(helpers);
-    await until('$("#registration-status").textContent.includes("未开放自行注册")');
+    await until('!$("#auth").hidden && !$("#auth-submit").disabled');
     await check(
       'signing in asks for a name and a password only',
-      '[...$("#auth").querySelectorAll("input,select")].filter(e=>e.offsetParent).map(e=>e.name).join()==="username,password" && $("#auth-toggle").hidden'
+      '[...$("#auth").querySelectorAll("input,select")].filter(e=>e.offsetParent).map(e=>e.name).join()==="username,password" && [...$("#auth").querySelectorAll("button")].map(e=>e.textContent).join()==="登录"'
     );
     await capture('sign-in');
     await run(
@@ -463,18 +466,19 @@ for (const width of [1280, 390]) {
       '$("#list-sort").value==="deadline" && document.querySelector("#recommendations-list h3").textContent.startsWith("Soon") && !card("Soon").textContent.includes("没看过")'
     );
 
-    // An invited member registers with a password and gets an empty workspace of their own.
     await idle();
+    await run('$("[data-tab=security]").click()');
+    await check(
+      'account settings hold the password form and the backup status, nothing about other accounts',
+      '!$("#backup-panel").hidden && $("#backup-status").textContent.length>5 && $("#security-tab").querySelectorAll("form").length===1'
+    );
+    await capture('account');
+
+    // Another account from an earlier version signs in and sees nothing of the owner's.
     await run('$("#logout").click()');
     await until('!$("#auth").hidden && !$("#auth-submit").disabled');
-    await run('$("#auth-invite").click()');
-    await check(
-      'an invitation asks for its code as well',
-      '!$("#invitation-field").hidden && $("#auth-submit").textContent==="注册并登录"'
-    );
-    await capture('invited');
     await run(
-      `{const f=$('#auth-form').elements;f.username.value='alice';f.password.value=${JSON.stringify(password)};f.invitation.value='${code}';$('#auth-form').requestSubmit();}0`
+      `{const f=$('#auth-form').elements;f.username.value='alice';f.password.value=${JSON.stringify(password)};$('#auth-form').requestSubmit();}0`
     );
     await until('$("#username").textContent==="alice" && !$("#workspace").hidden');
     await idle();
