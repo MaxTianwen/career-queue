@@ -423,6 +423,13 @@ for (const width of [1280, 390]) {
     );
     await run('$("#undo-seen").click()');
     await check('undo restores them', 'unseenCount()===fresh && $("#undo-seen").hidden');
+    await run(
+      '$("#discovery-rules summary").focus();globalThis.rules=$("#discovery-rules");$("#discovery-filters [name=query]").dispatchEvent(new Event("input",{bubbles:true}));0'
+    );
+    await check(
+      'a redraw keeps the keyboard on the rules line',
+      '$("#discovery-rules")!==rules && document.activeElement===$("#discovery-rules summary")'
+    );
     await run('{const s=$("#list-sort");s.value="deadline";s.dispatchEvent(new Event("change"));}0');
     await check('the nearest deadline comes first', 'order().slice(0,2).join()==="Soon,Later"');
     await capture('sorted');

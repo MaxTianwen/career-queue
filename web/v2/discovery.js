@@ -273,7 +273,8 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
     preserveList($('#recommendations-list'), draw);
   }
   function draw() {
-    const rulesOpen = $('#discovery-rules')?.open || false;
+    const rulesOpen = $('#discovery-rules')?.open || false,
+      rulesFocused = Boolean(document.activeElement?.closest('#discovery-rules'));
     $('#recommendations-list').replaceChildren();
     const now = Date.now(),
       filters = { ...discoveryFilters(), now },
@@ -298,6 +299,7 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
     rules.open = rulesOpen;
     rules.append(node('summary', '筛选统计与新增规则'), countryCountSummary(candidates, filters));
     $('#recommendations-list').append(rules);
+    if (rulesFocused) rules.querySelector('summary').focus({ preventScroll: true });
     $('#recommendations-list').append(
       node('p', `${available.length} 个机会 · 显示 ${Math.min(available.length, visible)} 个`, 'list-meta')
     );
