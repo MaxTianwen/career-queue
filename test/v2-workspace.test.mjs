@@ -162,8 +162,7 @@ async function fixture(t, options = {}) {
   let server;
   async function start() {
     server = workspaceServer({
-      legacyRegistration: true,
-      /* Existing pre-email HTTP contract fixture. */ database,
+      database,
       ...options
     });
     server.listen(0, '127.0.0.1');

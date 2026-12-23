@@ -23,10 +23,7 @@ export class WorkspaceSecurity {
       .exec(`CREATE TABLE IF NOT EXISTS account_invitations(id TEXT PRIMARY KEY,token_hash TEXT UNIQUE NOT NULL,username TEXT NOT NULL,created_by TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER NOT NULL,revoked INTEGER,used_by TEXT,request_id TEXT NOT NULL UNIQUE);
    CREATE TABLE IF NOT EXISTS security_events(id TEXT PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,created INTEGER NOT NULL);
    CREATE TABLE IF NOT EXISTS security_limits(bucket TEXT NOT NULL,at INTEGER NOT NULL);
-   CREATE INDEX IF NOT EXISTS security_limits_bucket ON security_limits(bucket,at);
-   CREATE TABLE IF NOT EXISTS pending_signups(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL,email TEXT UNIQUE NOT NULL,expires INTEGER NOT NULL,invitation_id TEXT);
-   CREATE TABLE IF NOT EXISTS verified_emails(user_id TEXT PRIMARY KEY REFERENCES users(id),email TEXT UNIQUE NOT NULL,verified INTEGER NOT NULL);
-   CREATE TABLE IF NOT EXISTS account_email_tokens(token_hash TEXT PRIMARY KEY,purpose TEXT NOT NULL CHECK(purpose IN ('verify','reset')),subject TEXT NOT NULL,expires INTEGER NOT NULL,auth_revision INTEGER);`);
+   CREATE INDEX IF NOT EXISTS security_limits_bucket ON security_limits(bucket,at);`);
   }
   admin(owner) {
     if (!this.db.prepare("SELECT 1 FROM users WHERE id=? AND role='admin' AND disabled_at IS NULL").get(owner))
@@ -175,7 +172,6 @@ export class WorkspaceSecurity {
       if (!changed.changes) reject(409, '账号状态已变化，请刷新后核对');
       this.db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
       this.db.prepare('DELETE FROM pdf_reviews WHERE user_id=?').run(id);
-      this.db.prepare('DELETE FROM account_email_tokens WHERE subject=?').run(id);
       this.event(owner, input.disabled ? 'account-disabled' : 'account-enabled', id);
       this.db.exec('COMMIT');
       return this.users(owner).find(u => u.id === id);
