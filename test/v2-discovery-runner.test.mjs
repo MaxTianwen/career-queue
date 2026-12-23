@@ -133,7 +133,9 @@ test('opening refresh is asynchronous and globally coalesced', async t => {
   await f.runner.pending;
   assert.equal(f.runner.requestRefresh('open').reused, true);
   assert.equal(calls, 1);
-  f.advance(15001);
+  f.advance(3599000);
+  assert.equal(f.runner.requestRefresh('open').reused, true, 'opened again within the hour');
+  f.advance(1001);
   assert.equal(f.runner.requestRefresh('open').reused, false);
   await Promise.resolve();
   release();
@@ -151,6 +153,9 @@ test('opening refresh failure preserves cached catalogue and explicit retry succ
   assert.deepEqual(f.store.catalogue(), old);
   assert.equal(f.runner.status().runs.at(-1).status, 'failed');
   assert.equal(f.runner.requestRefresh('open').reused, true);
+  f.advance(15001);
+  f.runner.requestRefresh('open');
+  await assert.rejects(f.runner.pending, undefined, 'a failed refresh is tried again, not after an hour');
   f.failed(false);
   assert.equal(f.runner.requestRefresh('manual').reused, false);
   await f.runner.pending;

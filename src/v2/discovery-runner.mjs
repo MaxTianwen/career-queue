@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { fail } from './store/shared.mjs';
 
+// Opening the app again soon after a refresh shows what it read; the button still refreshes.
+const OPEN_EVERY = 3600000;
+const JUST_NOW = 15000;
 // One runner per local workspace service: refreshes when the app is opened or on request.
 export class CatalogueRunner {
   constructor(store, { discover }) {
@@ -38,8 +41,9 @@ export class CatalogueRunner {
     if (!['open', 'manual'].includes(trigger)) fail(400, '刷新来源无效');
     if (this.pending) return { refreshing: true, reused: true };
     const last = this.state.runs.at(-1),
-      recent = last?.finishedAt && this.store.now() - Date.parse(last.finishedAt) < 15000;
-    if (recent && (trigger === 'open' || ['done', 'partial'].includes(last.status)))
+      age = last?.finishedAt ? this.store.now() - Date.parse(last.finishedAt) : Infinity,
+      succeeded = ['done', 'partial'].includes(last?.status);
+    if (trigger === 'open' ? age < (succeeded ? OPEN_EVERY : JUST_NOW) : succeeded && age < JUST_NOW)
       return { refreshing: false, reused: true };
     this.start(trigger).catch(() => {});
     return { refreshing: true, reused: false };

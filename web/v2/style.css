@@ -475,6 +475,25 @@ details[open] > summary {
   width: 100%;
   resize: vertical;
 }
+.fill-jd {
+  margin: 12px 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.fill-jd:not([hidden]) ~ .list-controls {
+  display: none;
+}
+.fill-jd-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fill-jd select {
+  max-width: 100%;
+}
 .card-detail {
   border-top: 0;
 }

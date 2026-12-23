@@ -15,6 +15,7 @@ const modules = [
   'dom.js',
   'file-preview.js',
   'files.js',
+  'fill-jd.js',
   'jd-text.js',
   'job-detail.js',
   'match.js',

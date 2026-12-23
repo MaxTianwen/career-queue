@@ -184,10 +184,13 @@ const HOUR = 60 * 60 * 1000;
 // an HTTP 429 the reads already queued for that host stop at once; there are no timers or automatic retries.
 // Workday employers each have their own host, so refusals in a row there also stop the other Workday hosts.
 const STOP_AFTER = 5;
+// After that Workday is left alone for a while, also by later refreshes.
+const WORKDAY_REST = 3 * HOUR;
 const onWorkday = job => /\.myworkdayjobs\.com$/.test(new URL(job.url).hostname);
 class DetailReader {
-  constructor(read, cachedJobs, now) {
-    Object.assign(this, { read, now, queues: new Map(), rates: new Map(), workdayRefusals: 0 });
+  constructor(read, cachedJobs, now, workdayRests) {
+    Object.assign(this, { read, now, queues: new Map(), rates: new Map() });
+    this.workdayRefusals = workdayRests ? STOP_AFTER : 0;
     this.denied = new Set(cachedJobs.filter(accessDenied).map(accessScope));
     for (const job of cachedJobs) {
       const state = rateState(job),
@@ -340,7 +343,9 @@ export async function fetchCatalogue({
   const jobs = new Map(),
     statuses = [],
     cached = new Map(cachedJobs.map(j => [postingUrl(j.url), j])),
-    details = new DetailReader(readDetail, cachedJobs, now);
+    workdayRests = boardPauses.workday?.nextRetryAt > now,
+    details = new DetailReader(readDetail, cachedJobs, now, workdayRests);
+  let boardsRefused = false;
   // The board list comes from the index; the boards source waits for it (an empty list if the index failed).
   let registryReady;
   const registry = new Promise(resolve => (registryReady = resolve));
@@ -350,8 +355,10 @@ export async function fetchCatalogue({
       const result = await readBoards(await registry, fetch, {
         pauses: boardPauses,
         visits: boardVisits,
-        wanted: wantedTenants(cachedJobs)
+        wanted: wantedTenants(cachedJobs),
+        resting: workdayRests
       });
+      boardsRefused = Boolean(result.workdayRefused);
       boardPauses = result.pauses || boardPauses;
       boardVisits = result.visits || boardVisits;
       return result;
@@ -368,7 +375,7 @@ export async function fetchCatalogue({
   const ownPauses = new Map();
   async function readEmployer(source) {
     const pause = boardPauses[source.id];
-    if (pause?.nextRetryAt > now) {
+    if (pause?.nextRetryAt > now || (workdayRests && source.type === 'workday')) {
       ownPauses.set(source.id, pause);
       return { status: 'failed', limited: 1, error: 'HTTP 429' };
     }
@@ -432,6 +439,16 @@ export async function fetchCatalogue({
       statuses.push({ id: source.id, name: source.name, status: 'failed', count: 0, error: '公开列表暂时不可读' });
     }
   });
+  if (!workdayRests)
+    ownPauses.set(
+      'workday',
+      boardsRefused || details.workdayRefusals >= STOP_AFTER
+        ? { status: 429, lastAttemptAt: now, nextRetryAt: now + WORKDAY_REST }
+        : null
+    );
+  const rest = workdayRests ? boardPauses.workday : ownPauses.get('workday'),
+    boards = statuses.find(source => source.id === 'boards');
+  if (rest && boards) boards.workdayRetryAt = rest.nextRetryAt;
   return {
     jobs: collapseSamePostings([...jobs.values()]),
     sources: statuses,

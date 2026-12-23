@@ -126,12 +126,15 @@ for (const width of [1280, 390]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
     await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port });
     await until('document.readyState==="complete" && !document.querySelector("#auth-submit").disabled');
-    await run(`globalThis.$=s=>document.querySelector(s);
+    const helpers = `globalThis.$=s=>document.querySelector(s);
       globalThis.titles=()=>[...document.querySelectorAll('#recommendations-list h3')].map(e=>e.textContent).sort().join('|');
       globalThis.card=name=>[...document.querySelectorAll('#recommendations-list [data-job-id]')].find(e=>e.querySelector('h3').textContent.startsWith(name));
       globalThis.press=(root,text)=>[...root.querySelectorAll('button')].find(b=>b.textContent===text).click();
-      globalThis.scope=name=>$('[data-scope='+name+']').click();
-      $('#auth-form').elements.username.value='operator';$('#auth-form').elements.password.value=${JSON.stringify(password)};$('#auth-form').requestSubmit();0`);
+      globalThis.scope=name=>$('[data-scope='+name+']').click();0`;
+    await run(helpers);
+    await run(
+      `$('#auth-form').elements.username.value='operator';$('#auth-form').elements.password.value=${JSON.stringify(password)};$('#auth-form').requestSubmit();0`
+    );
     await until('titles()==="Analytics Intern 2027|Software Intern 2027"');
     await idle();
     await capture('list');
@@ -306,6 +309,68 @@ for (const width of [1280, 390]) {
     await check(
       'the form opens inside the table row',
       '!!document.querySelector(".opportunity-table td .paste-jd textarea")'
+    );
+
+    // One by one: the employer with the most gaps first; save, skip and hide each lead to the next.
+    const group = [1, 2].map(n => ({
+      ...unread,
+      id: String(n).padStart(64, '7'),
+      company: 'Synthetic Group',
+      title: `Group Intern ${n}`,
+      url: unread.url + '-group-' + n
+    }));
+    found = { ...found, jobs: [...found.jobs, ...group] };
+    const filled = new WorkspaceStore(database);
+    filled.saveCatalogue(found);
+    filled.close();
+    await send('Page.reload');
+    await until('document.readyState==="complete" && document.querySelector("#fill-jd-start")?.hidden===false');
+    await run(helpers);
+    await idle();
+    await run(`globalThis.filling=()=>$('#fill-jd h3')?.textContent||'';
+      globalThis.pressFill=text=>{const b=[...document.querySelectorAll('#fill-jd button')].find(b=>b.textContent===text);if(!b)throw Error('no '+text);b.click();};
+      globalThis.first='';$('#fill-jd-start').click();first=filling();0`);
+    await check('the employer with the most gaps comes first', 'first.startsWith("Group Intern")');
+    await check(
+      'the list makes room and the employer link has the focus',
+      '$("#recommendations-list").hidden && $("#fill-jd-start").hidden && getComputedStyle($("#recommendations-tab .list-controls")).display==="none" && document.activeElement.textContent==="打开官网 ↗"'
+    );
+    await check(
+      'the picker counts each employer',
+      '[...$("#fill-jd select").options].map(o=>o.text).join("|")==="全部公司（3）|Synthetic Group（2）|Synthetic Unread（1）"'
+    );
+    await capture('fill-jd');
+    await run('pressFill("保存并看下一个")');
+    await until('$("#job-list-status").textContent==="请先粘贴 JD"');
+    await check('nothing is saved without text', 'filling()===first');
+    await run(
+      '{const t=$("#fill-jd textarea");t.value="SQL and Python. Duration: 4 months.";t.dispatchEvent(new Event("input"));globalThis.typed=t;}0'
+    );
+    await run('$("#discovery-filters [name=query]").dispatchEvent(new Event("input",{bubbles:true}))');
+    await wait(300);
+    await check(
+      'a redraw leaves the text being typed alone',
+      '$("#fill-jd textarea")===typed && typed.value.length>10'
+    );
+    await run('pressFill("保存并看下一个")');
+    await until('filling().startsWith("Group Intern") && filling()!==first');
+    await idle();
+    await check(
+      'the saved posting is reported and the next link has the focus',
+      '$("#job-list-status").textContent.includes("已保存 Synthetic Group") && document.activeElement.textContent==="打开官网 ↗"'
+    );
+    await run('pressFill("跳过")');
+    await check('skipping leads to the next employer', 'filling()==="Table Intern 2027"');
+    await run('pressFill("不感兴趣，隐藏")');
+    await until('$("#fill-jd").textContent.includes("这一轮看完了")');
+    await idle();
+    await check('hidden with a way back', '$("#job-list-status").textContent.includes("可在“已隐藏”中恢复")');
+    await run('pressFill("重看跳过的")');
+    await check('skipped postings can be seen again', 'filling().startsWith("Group Intern")');
+    await run('pressFill("退出")');
+    await check(
+      'leaving shows the list again',
+      '$("#fill-jd").hidden && !$("#recommendations-list").hidden && !$("#fill-jd-start").hidden && !titles().includes("Table Intern")'
     );
   } finally {
     await writeFile(resolve(out, `result-${width}.json`), JSON.stringify({ width, checks }, null, 2));

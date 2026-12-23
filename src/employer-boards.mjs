@@ -203,6 +203,7 @@ function postingIdentity(job) {
 // One composite source: every learned board, a few at a time, each re-read at most every `maxAgeMs`.
 // Workday boards take turns (see board-schedule.mjs). `visits` and `pauses` remember when each was read and
 // which answered HTTP 429; after STOP_AFTER refusals in a row the rest wait for a later refresh.
+// While Workday is `resting` none of its boards is asked.
 export async function readEmployerBoards(
   registry,
   fetchImpl = fetch,
@@ -213,7 +214,8 @@ export async function readEmployerBoards(
     cache = lastRead,
     pauses: earlierPauses = {},
     visits: earlierVisits = {},
-    wanted = new Set()
+    wanted = new Set(),
+    resting = false
   } = {}
 ) {
   const totals = {
@@ -267,7 +269,10 @@ export async function readEmployerBoards(
     return false;
   });
   const isWorkday = source => source.type === 'workday',
-    plan = planWorkday(pending.filter(isWorkday), { visits, pauses, wanted, now });
+    workday = pending.filter(isWorkday),
+    plan = resting
+      ? { read: [], paused: [], postponed: workday }
+      : planWorkday(workday, { visits, pauses, wanted, now });
   totals.postponedBoards = plan.postponed.map(source => source.id);
   plan.paused.forEach(limit);
   function limit(source) {
@@ -322,5 +327,5 @@ export async function readEmployerBoards(
     totals.status = totals.failed === registry.length ? 'failed' : 'partial';
     totals.error = `${totals.failed} / ${registry.length} 个招聘板暂时不可读`;
   }
-  return { ...totals, pauses, visits };
+  return { ...totals, pauses, visits, workdayRefused: refusals >= STOP_AFTER };
 }
