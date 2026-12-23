@@ -69,8 +69,7 @@ test('HTTP and SQLite journey: replay, failed transaction retry, refresh, channe
     time = Date.now();
   async function start() {
     server = workspaceServer({
-      legacyRegistration: true,
-      /* Existing pre-email HTTP contract fixture. */ database,
+      database,
       now: () => time,
       discover: async () => current
     });

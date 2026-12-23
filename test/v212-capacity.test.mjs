@@ -60,8 +60,7 @@ test('job list reads one resume per request and preserves independent account sc
     users.push({ auth, resume: s.activeResume(auth.user.id) });
   }
   const server = workspaceServer({
-    legacyRegistration: true,
-    /* Existing pre-email HTTP contract fixture. */ database
+    database
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');

@@ -6,7 +6,6 @@ import { assets } from './assets.mjs';
 import { autoBackup } from './auto-backup.mjs';
 import { fetchCatalogue } from './catalogue.mjs';
 import { CatalogueRunner } from './discovery-runner.mjs';
-import { EmailAccounts } from './email-accounts.mjs';
 import { readJson, router, sendJson, sendResult, sessionToken } from './http.mjs';
 import { JobViews } from './job-views.mjs';
 import { NotionService, notionConfigReader } from './notion-service.mjs';
@@ -40,8 +39,6 @@ export function workspaceServer({
   discover = fetchCatalogue,
   preview = renderPdf,
   documentText = extractDocumentText,
-  mailTransport = null,
-  legacyRegistration = false,
   httpServer = null,
   logError = console.error,
   notionConfig = notionConfigReader(resolve(root, '.env')),
@@ -57,7 +54,6 @@ export function workspaceServer({
     logError
   });
   try {
-    const emailAccounts = new EmailAccounts(store, mailTransport);
     const runner = new CatalogueRunner(store, {
       discover: discover === fetchCatalogue ? () => refreshCatalogue(store) : discover
     });
@@ -66,12 +62,10 @@ export function workspaceServer({
       root,
       store,
       notion,
-      emailAccounts,
       runner,
       views: new JobViews(store),
       readers: { extract, preview, documentText },
       reading: { busy: false },
-      legacyRegistration,
       backups
     };
     const server = httpServer ?? createServer();
@@ -142,7 +136,6 @@ export function workspaceServer({
     server.requestTimeout = 30000;
     server.on('close', () => {
       notion.close();
-      emailAccounts.close();
       store.close();
     });
     return server;

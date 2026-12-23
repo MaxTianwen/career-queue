@@ -122,7 +122,6 @@ export class AccountStore {
       if (!changed.changes) fail(409, '密码已被其他操作更新，请重新登录或重试');
       this.db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
       this.db.prepare('DELETE FROM pdf_reviews WHERE user_id=?').run(user.id);
-      this.db.prepare('DELETE FROM account_email_tokens WHERE subject=?').run(user.id);
       this.db.exec('COMMIT');
     } catch (error) {
       this.db.exec('ROLLBACK');

@@ -20,8 +20,7 @@ async function fixture(t, options = {}) {
   const invite = name => s.security.issue(admin.id, { username: name, confirmed: true, requestId: randomUUID() });
   const member = async name => s.authenticate({ username: name, password, invitation: invite(name).code }, true);
   const server = workspaceServer({
-    legacyRegistration: true,
-    /* Existing pre-email HTTP contract fixture. */ database,
+    database,
     now: () => time,
     discover: async () => ({ jobs: [], sources: [] }),
     ...options

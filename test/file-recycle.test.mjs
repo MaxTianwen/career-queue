@@ -82,8 +82,7 @@ test('HTTP filename encoding, CSRF, ownership and trash/restore routes use isola
   setup.db.prepare("UPDATE settings SET value=1 WHERE name='registration_open'").run();
   setup.close();
   const server = workspaceServer({
-    legacyRegistration: true,
-    /* Existing pre-email HTTP contract fixture. */ database,
+    database,
     preview: async () => ({ pages: 1, images: [] })
   });
   server.listen(0, '127.0.0.1');

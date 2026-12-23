@@ -44,9 +44,6 @@ function validate(db) {
   );
 }
 function revokeSecurity(db) {
-  for (const table of ['account_email_tokens', 'pending_signups'])
-    if (db.prepare("SELECT 1 FROM sqlite_master WHERE name=? AND type='table'").get(table))
-      db.exec('DELETE FROM ' + table);
   if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='account_invitations' AND type='table'").get())
     db.prepare('UPDATE account_invitations SET revoked=? WHERE used_by IS NULL AND revoked IS NULL').run(Date.now());
   if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='security_limits' AND type='table'").get())

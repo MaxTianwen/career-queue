@@ -7,7 +7,7 @@ import { WorkspaceStore } from '../src/v2/store.mjs';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 await mkdir('output', { recursive: true });
@@ -50,7 +50,8 @@ for (const width of [1280, 390]) {
   let found = { jobs, sources: [{ ...source, status: 'complete' }] };
   const database = resolve(out, `ui-${width}.sqlite`);
   const store = new WorkspaceStore(database);
-  await store.createAdmin({ username: 'operator', password });
+  const admin = await store.createAdmin({ username: 'operator', password });
+  const { code } = store.security.issue(admin.id, { username: 'alice', confirmed: true, requestId: randomUUID() });
   store.saveCatalogue({ jobs, sources: [{ ...source, status: 'complete' }] });
   store.close();
   const server = await startWorkspace({
@@ -132,6 +133,12 @@ for (const width of [1280, 390]) {
       globalThis.press=(root,text)=>[...root.querySelectorAll('button')].find(b=>b.textContent===text).click();
       globalThis.scope=name=>$('[data-scope='+name+']').click();0`;
     await run(helpers);
+    await until('$("#registration-status").textContent.includes("未开放自行注册")');
+    await check(
+      'signing in asks for a name and a password only',
+      '[...$("#auth").querySelectorAll("input,select")].filter(e=>e.offsetParent).map(e=>e.name).join()==="username,password" && $("#auth-toggle").hidden'
+    );
+    await capture('sign-in');
     await run(
       `$('#auth-form').elements.username.value='operator';$('#auth-form').elements.password.value=${JSON.stringify(password)};$('#auth-form').requestSubmit();0`
     );
@@ -448,6 +455,24 @@ for (const width of [1280, 390]) {
       'the order and the marks survive a reload',
       '$("#list-sort").value==="deadline" && document.querySelector("#recommendations-list h3").textContent.startsWith("Soon") && !card("Soon").textContent.includes("没看过")'
     );
+
+    // An invited member registers with a password and gets an empty workspace of their own.
+    await idle();
+    await run('$("#logout").click()');
+    await until('!$("#auth").hidden && !$("#auth-submit").disabled');
+    await run('$("#auth-invite").click()');
+    await check(
+      'an invitation asks for its code as well',
+      '!$("#invitation-field").hidden && $("#auth-submit").textContent==="注册并登录"'
+    );
+    await capture('invited');
+    await run(
+      `{const f=$('#auth-form').elements;f.username.value='alice';f.password.value=${JSON.stringify(password)};f.invitation.value='${code}';$('#auth-form').requestSubmit();}0`
+    );
+    await until('$("#username").textContent==="alice" && !$("#workspace").hidden');
+    await idle();
+    await run('scope("saved")');
+    await check('nothing of the other account is visible', 'titles()===""');
   } finally {
     await writeFile(resolve(out, `result-${width}.json`), JSON.stringify({ width, checks }, null, 2));
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ id: 2147483647, method: 'Browser.close' }));

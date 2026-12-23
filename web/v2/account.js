@@ -1,40 +1,27 @@
 import { $, node } from './dom.js';
 import { action, api } from './session.js';
 
-// Sign-in, registration, email verification, password and account management.
+// Sign-in, registration, password and account management.
 // signedIn(result) opens the workspace; signOut(message) clears it and tells the other tabs.
 export function accountPages({ signedIn, signOut, announce }) {
-  let emailEnabled = false,
-    emailReady = false,
-    registering = false;
+  let registering = false;
   function registrationState(settings) {
-    emailEnabled = !!settings?.emailVerification;
-    emailReady = !!settings?.emailReady;
-    $('#email-tools').hidden = !emailEnabled;
-    $('#auth-toggle').hidden = !settings?.registrationOpen || (emailEnabled && !emailReady);
+    $('#auth-toggle').hidden = !settings?.registrationOpen;
+    $('#auth-invite').hidden = !settings;
     $('#registration-status').textContent = !settings
       ? '注册状态读取失败，请刷新页面重试；已有账号仍可尝试登录。'
-      : emailEnabled && !emailReady
-        ? '暂不开放注册。邮件尚未接入，忘记密码请联系维护人员。'
-        : settings.registrationOpen
-          ? emailEnabled
-            ? '注册后验证邮箱，再登录。'
-            : '开放自行注册：最多30个普通账号。'
-          : '当前尚未开放自行注册；已有账号仍可登录。';
+      : settings.registrationOpen
+        ? '开放自行注册：最多30个普通账号。'
+        : '未开放自行注册。忘记密码需要在本机恢复。';
   }
   function authMode(value, invite = false) {
     registering = value;
-    $('#email-status').textContent = '';
-    $('#auth-email-field').hidden = !(registering && emailEnabled);
-    $('#auth-form').elements.email.required = registering && emailEnabled;
-    $('#auth-password-field').hidden = registering && emailEnabled;
-    $('#auth-form').elements.password.required = !(registering && emailEnabled);
     $('#auth-invite').textContent = value ? '返回登录' : '已有邀请码？使用邀请注册';
     $('#invitation-field').hidden = !invite;
     $('#auth-form').elements.invitation.required = invite;
     $('#auth-form').elements.invitation.value = '';
     $('#auth-title').textContent = registering ? '注册普通账号' : '登录工作区';
-    $('#auth-submit').textContent = registering ? (emailEnabled ? '申请验证邮件' : '注册并登录') : '登录';
+    $('#auth-submit').textContent = registering ? '注册并登录' : '登录';
     $('#auth-toggle').textContent = registering ? '已有账号？返回登录' : '没有账号？自行注册';
     $('#auth-form').elements.password.autocomplete = registering ? 'new-password' : 'current-password';
     $('#auth-status').textContent = '';
@@ -88,80 +75,16 @@ export function accountPages({ signedIn, signOut, announce }) {
         value: {
           username: form.elements.username.value,
           password: form.elements.password.value,
-          ...(registering && emailEnabled ? { email: form.elements.email.value } : {}),
           ...(!$('#invitation-field').hidden ? { invitation: form.elements.invitation.value.trim() } : {})
         }
       });
       form.elements.password.value = '';
-      if (registering && emailEnabled) {
-        $('#email-tools').open = true;
-        $('#email-form').elements.username.value = form.elements.username.value;
-        $('#email-form').elements.email.value = form.elements.email.value;
-        $('#email-form').elements.action.value = 'verify';
-        emailMode();
-        $('#auth-status').textContent = result.message;
-        $('#auth-status').dataset.focus = '#email-code-field input';
-        return;
-      }
       announce();
       try {
         await signedIn(result);
       } catch (error) {
         signOut(`账号已登录，但工作区读取失败。请重新登录重试：${error.message}`);
       }
-    });
-  });
-  function emailMode() {
-    const form = $('#email-form'),
-      kind = form.elements.action.value,
-      finish = ['verify', 'reset'].includes(kind);
-    for (const [id, name, show] of [
-      ['email-name-field', 'username', kind === 'resend'],
-      ['email-address-field', 'email', !finish],
-      ['email-code-field', 'code', finish],
-      ['email-password-field', 'password', finish],
-      ['email-confirm-field', 'confirmPassword', finish]
-    ]) {
-      $('#' + id).hidden = !show;
-      form.elements[name].required = show;
-    }
-    $('#email-submit').textContent = {
-      verify: '验证邮箱并创建账号',
-      resend: '重发验证邮件',
-      request: '申请找回邮件',
-      reset: '重置密码并退出旧会话'
-    }[kind];
-    $('#email-status').textContent = '';
-  }
-  $('#email-form').elements.action.addEventListener('change', () => {
-    for (const name of ['code', 'password', 'confirmPassword']) $('#email-form').elements[name].value = '';
-    emailMode();
-  });
-  $('#email-form').addEventListener('submit', event => {
-    event.preventDefault();
-    action('#email-status', async () => {
-      const form = event.target,
-        kind = form.elements.action.value,
-        finish = ['verify', 'reset'].includes(kind);
-      const path = {
-        verify: '/api/email/verify',
-        resend: '/api/email/resend',
-        request: '/api/password/request',
-        reset: '/api/password/reset'
-      }[kind];
-      const value = Object.fromEntries(
-        (finish ? ['code', 'password', 'confirmPassword'] : kind === 'resend' ? ['username', 'email'] : ['email']).map(
-          name => [name, form.elements[name].value]
-        )
-      );
-      const result = await api(path, { method: 'POST', value });
-      if (finish) {
-        for (const name of ['code', 'password', 'confirmPassword']) form.elements[name].value = '';
-        authMode(false);
-        announce();
-        $('#email-status').dataset.focus = '#auth-form input[name=username]';
-      }
-      $('#email-status').textContent = result.message;
     });
   });
   async function securityLists() {
@@ -275,14 +198,11 @@ export function accountPages({ signedIn, signOut, announce }) {
     })
   );
   return {
-    showRegistration(settings) {
-      registrationState(settings);
-      $('#auth-invite').hidden = !settings?.securityVersion || (emailEnabled && !emailReady);
-    },
+    showRegistration: registrationState,
     showAdmin(registration, backup) {
       if (registration) {
         $('#admin-form').elements.registrationOpen.value = String(registration.registrationOpen);
-        $('#account-management').hidden = !registration.securityVersion;
+        $('#account-management').hidden = false;
       }
       if (backup) $('#backup-status').textContent = backupText(backup);
     },
@@ -297,7 +217,6 @@ export function accountPages({ signedIn, signOut, announce }) {
       $('#invite-result input').value = '';
       delete $('#invite-form').dataset.requestId;
       authMode(false);
-      emailMode();
     }
   };
 }

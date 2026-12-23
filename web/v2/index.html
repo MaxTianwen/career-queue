@@ -37,11 +37,7 @@
                 minlength="3"
                 maxlength="40"
                 required /></label
-            ><label id="auth-email-field" hidden
-              >邮箱<input name="email" type="email" autocomplete="email" maxlength="254" /><small
-                >用于验证账号和找回密码；请使用你能收信的邮箱。</small
-              ></label
-            ><label id="auth-password-field"
+            ><label
               >密码<input
                 name="password"
                 type="password"
@@ -59,62 +55,6 @@
             <button id="auth-invite" type="button" class="quiet" hidden>已有邀请码？使用邀请注册</button>
             <p id="auth-status" role="status"></p>
           </form>
-          <details id="email-tools" hidden>
-            <summary>邮箱验证 / 忘记密码</summary>
-            <p class="muted">仅已验证邮箱支持自助找回；没有绑定邮箱请联系维护人员。</p>
-            <form id="email-form">
-              <label
-                >要做什么<select name="action">
-                  <option value="verify">完成邮箱验证并设置密码</option>
-                  <option value="resend">重发验证邮件</option>
-                  <option value="request">申请找回密码邮件</option>
-                  <option value="reset">用邮件验证码重置密码</option>
-                </select></label
-              >
-              <label id="email-name-field" hidden
-                >注册账号<input
-                  name="username"
-                  autocomplete="username"
-                  pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,39}"
-                  minlength="3"
-                  maxlength="40"
-              /></label>
-              <label id="email-address-field" hidden
-                >邮箱<input name="email" type="email" autocomplete="email" maxlength="254"
-              /></label>
-              <label id="email-code-field"
-                >邮件验证码<input
-                  name="code"
-                  autocomplete="off"
-                  spellcheck="false"
-                  maxlength="64"
-                  pattern="[a-f0-9]{64}"
-                  required
-                /><small
-                  >复制邮件中的64位验证码。验证邮件30分钟有效，找回邮件15分钟有效；重发后旧码失效。不要分享验证码。</small
-                ></label
-              >
-              <label id="email-password-field"
-                >设置密码<input
-                  name="password"
-                  type="password"
-                  autocomplete="new-password"
-                  minlength="12"
-                  maxlength="128"
-                  required /></label
-              ><label id="email-confirm-field"
-                >再次输入密码<input
-                  name="confirmPassword"
-                  type="password"
-                  autocomplete="new-password"
-                  minlength="12"
-                  maxlength="128"
-                  required
-              /></label>
-              <button id="email-submit" class="primary">验证邮箱并创建账号</button>
-              <p id="email-status" role="status" aria-live="polite"></p>
-            </form>
-          </details>
         </div>
       </section>
       <section id="workspace" hidden>

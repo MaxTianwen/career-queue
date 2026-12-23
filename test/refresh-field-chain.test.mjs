@@ -58,8 +58,7 @@ test('user HTTP refresh parses new and changed official fixtures through merge a
         })
     });
   const server = workspaceServer({
-    legacyRegistration: true,
-    /* Existing pre-email HTTP contract fixture. */ database,
+    database,
     now: () => time,
     discover
   });

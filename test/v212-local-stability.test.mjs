@@ -87,8 +87,7 @@ test('initialization failure releases the bound port for a safe retry; startup e
     assert.equal(response.status, 200);
     assert.equal((await response.json()).ready, true);
     const policy = await (await fetch('http://127.0.0.1:' + port + '/api/registration')).json();
-    assert.equal(policy.registrationOpen, false);
-    assert.equal(policy.emailReady, false);
+    assert.deepEqual(policy, { registrationOpen: false });
   } finally {
     await stop(server);
   }
