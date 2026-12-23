@@ -28,7 +28,7 @@ Resume text extraction, file preview and the full integration tests need Python.
 - A refresh reads the public internship index plus about 260 employer job boards it links to (Workday, Greenhouse, Lever, Ashby). Sources are merged and de-duplicated, and failures are recorded.
 - Current scope: postings that start in Summer or Fall 2027. Winter-only postings are hidden; postings that don't state a start term stay, marked for review.
 - One posting list with three views: all, saved and hidden (全部 / 已保存 / 已隐藏). Postings you add by hand are included; submitted ones stay under saved with a mark.
-- Filter by country (Canada by default), category (CS / Data & business analytics / Hardware & embedded), term, duration, posting date and location, in card or table view.
+- Filter by country (Canada by default), category (CS / Data & business analytics / Hardware & embedded), term, duration, posting date, deadline and location; sort by posting date, match score or deadline; or show only the postings you have not looked at yet. Card and table views.
 - Unknown facts stay unknown. Location or vague wording is never read as work authorization. Explicit citizenship or status requirements are excluded by account rules, with the source text kept as evidence.
 
 **School postings**

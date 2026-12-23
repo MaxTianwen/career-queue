@@ -183,7 +183,7 @@ test('actual app wiring has no focus-search or bfcache reload; official link is 
   assert.ok(!events.includes('location.reload'));
   assert.ok(!events.includes('updates.refresh'));
   assert.ok(!events.includes('.hidden=true'));
-  assert.ok(app.includes('event=>event.stopPropagation()'));
+  assert.ok(app.includes("link.addEventListener('click',event=>{event.stopPropagation();"));
   assert.ok(app.includes("preserveList($('#recommendations-list')"));
   assert.ok(!app.includes('recommendations=data.jobs;visibleRecommendations=20'));
   assert.ok(html.includes('Summer · Fall 2027') && !html.includes('Winter · Summer'));

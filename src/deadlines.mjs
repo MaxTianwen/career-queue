@@ -3,6 +3,16 @@ const validDate = value =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   !Number.isNaN(Date.parse(value)) &&
   new Date(value).toISOString().slice(0, 10) === value;
+const clock = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Toronto',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23'
+});
+const minutesInToronto = value => {
+  const [hour, minute] = clock.format(new Date(value)).split(':').map(Number);
+  return hour * 60 + minute;
+};
 export function deadlineExpired(deadline, now = new Date()) {
   if (typeof deadline !== 'string') return false;
   if (validDate(deadline)) {
@@ -16,6 +26,30 @@ export function deadlineExpired(deadline, now = new Date()) {
     Number.isFinite(Date.parse(deadline)) &&
     Date.parse(deadline) < now.getTime()
   );
+}
+
+const readable = value =>
+  typeof value === 'string' &&
+  validDate(value.slice(0, 10)) &&
+  (value.length === 10 || (/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value))));
+// Every readable deadline of a posting: the employer's own and those of its school copies.
+export const knownDeadlines = job =>
+  [
+    job.hasPublic || !job.schoolSources?.length ? job.deadline : null,
+    ...(job.schoolSources || []).map(source => source.row?.deadline)
+  ].filter(readable);
+// The earliest deadline that is still open: whole Toronto days left, and a number to sort by.
+// A date without a time counts until the end of that day, so it sorts after a stated time on the same day.
+export function nextDeadline(job, now = Date.now()) {
+  const today = Date.parse(torontoDate(now)),
+    open = knownDeadlines(job)
+      .filter(value => !deadlineExpired(value, new Date(now)))
+      .map(value => {
+        const day = Date.parse(value.length === 10 ? value : torontoDate(value)),
+          intoDay = value.length === 10 ? 0.9999 : minutesInToronto(value) / 1440;
+        return { value, days: Math.round((day - today) / 86400000), ends: day / 86400000 + intoDay };
+      });
+  return open.sort((a, b) => a.ends - b.ends)[0] || null;
 }
 
 export function extractDeadline(job) {

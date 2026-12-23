@@ -372,6 +372,82 @@ for (const width of [1280, 390]) {
       'leaving shows the list again',
       '$("#fill-jd").hidden && !$("#recommendations-list").hidden && !$("#fill-jd-start").hidden && !titles().includes("Table Intern")'
     );
+
+    // Unseen postings, marking them, sorting and the deadline filter.
+    const soon = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10),
+      later = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    const dated = [
+      ['Later', later],
+      ['Soon', soon]
+    ].map(([name, deadline], i) => ({
+      ...jobs[0],
+      id: String(i + 1).padStart(64, '6'),
+      company: 'Synthetic ' + name,
+      title: name + ' Intern 2027',
+      url: 'https://example.test/jobs/' + name,
+      deadline
+    }));
+    const datedStore = new WorkspaceStore(database);
+    datedStore.saveCatalogue({ ...found, jobs: [...found.jobs, ...dated] });
+    datedStore.close();
+    await send('Page.reload');
+    await until('document.readyState==="complete" && !!document.querySelector(".opportunity-table")');
+    await run(
+      helpers +
+        ';globalThis.order=()=>[...document.querySelectorAll("#recommendations-list h3")].map(e=>e.textContent.split(" ")[0]);globalThis.unseenCount=()=>Number($("#unseen-toggle").textContent.match(/\\d+/)?.[0]);0'
+    );
+    await until('!!card("Soon")');
+    await idle();
+    await run('press($("#recommendations-tab .list-controls"),"卡片")');
+    await check(
+      'only postings never opened count as unseen',
+      'unseenCount()>=2 && unseenCount()<order().length && !$("#mark-seen").hidden && $("#undo-seen").hidden'
+    );
+    await run('globalThis.total=order().length;globalThis.fresh=unseenCount();$("#unseen-toggle").click()');
+    await check(
+      'the unseen view lists exactly those',
+      'order().length===fresh && order().includes("Soon") && !order().includes("Software") && $("#unseen-toggle").textContent==="显示全部岗位"'
+    );
+    await capture('unseen');
+    await run('$("#mark-seen").click()');
+    await check(
+      'marking them returns to the whole list and offers a way back',
+      'order().length===total && $("#unseen-toggle").hidden && $("#mark-seen").hidden && !$("#undo-seen").hidden && $("#job-list-status").textContent==="已把 "+fresh+" 个岗位标为看过。"'
+    );
+    await run('$("#undo-seen").click()');
+    await check('undo restores them', 'unseenCount()===fresh && $("#undo-seen").hidden');
+    await run('{const s=$("#list-sort");s.value="deadline";s.dispatchEvent(new Event("change"));}0');
+    await check('the nearest deadline comes first', 'order().slice(0,2).join()==="Soon,Later"');
+    await capture('sorted');
+    await run(
+      '{const s=$("#discovery-filters [name=deadline]");s.value="7d";s.dispatchEvent(new Event("change",{bubbles:true}));}0'
+    );
+    await check('the filter keeps the next 7 days', 'order().join()==="Soon"');
+    await run('$("#mark-seen").click()');
+    await run(
+      '{const s=$("#discovery-filters [name=deadline]");s.value="";s.dispatchEvent(new Event("change",{bubbles:true}));}0'
+    );
+    await check('marking respects the filters', 'unseenCount()===fresh-1');
+    await run('press(card("Later"),"打开岗位")');
+    await until('!$("#job-detail").hidden');
+    await idle();
+    await run('$("#back-opportunities").click()');
+    await check(
+      'opening a posting marks it as seen',
+      'fresh===2 ? $("#unseen-toggle").hidden : unseenCount()===fresh-2'
+    );
+    await run('scope("saved")');
+    await check(
+      'sorting and marking belong to the full list',
+      '$("#list-sort-field").hidden && $("#unseen-toggle").hidden && $("#mark-seen").hidden'
+    );
+    await send('Page.reload');
+    await until('document.readyState==="complete" && document.querySelectorAll("#recommendations-list h3").length>1');
+    await run(helpers);
+    await check(
+      'the order and the marks survive a reload',
+      '$("#list-sort").value==="deadline" && document.querySelector("#recommendations-list h3").textContent.startsWith("Soon") && !card("Soon").textContent.includes("没看过")'
+    );
   } finally {
     await writeFile(resolve(out, `result-${width}.json`), JSON.stringify({ width, checks }, null, 2));
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ id: 2147483647, method: 'Browser.close' }));

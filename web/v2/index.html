@@ -511,8 +511,14 @@
             <div id="eligibility-exclusions"></div>
           </details>
           <div id="discovery-filters"></div>
-          <button id="missing-jd-toggle" type="button" class="quiet" hidden></button>
-          <button id="fill-jd-start" type="button" hidden>逐个补 JD</button>
+          <div class="list-tools">
+            <button id="unseen-toggle" type="button" hidden></button>
+            <button id="mark-seen" type="button" class="quiet" hidden></button>
+            <button id="undo-seen" type="button" class="quiet" hidden>撤销标记</button>
+            <button id="missing-jd-toggle" type="button" class="quiet" hidden></button>
+            <button id="fill-jd-start" type="button" hidden>逐个补 JD</button>
+            <label id="list-sort-field">排序<select id="list-sort"></select></label>
+          </div>
           <p id="job-list-status" role="status"></p>
           <section id="fill-jd" class="fill-jd" aria-label="逐个补 JD" hidden></section>
           <div id="recommendations-list" class="opportunity-grid"></div>
