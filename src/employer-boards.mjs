@@ -225,6 +225,7 @@ export async function readEmployerBoards(
     failed: 0,
     failedBoards: [],
     postponedBoards: [],
+    closedBoards: [],
     reused: 0,
     limited: 0,
     error: null
@@ -255,6 +256,8 @@ export async function readEmployerBoards(
     totals.failed++;
     totals.failedBoards.push(source.id);
   }
+  // HTTP 404: the employer closed or moved this board. It is looked at again on its next turn.
+  const isClosed = result => result.status === 'failed' && /HTTP 404\b/.test(result.error || '');
   // Boards read a short while ago are not asked again.
   const pending = registry.filter(source => {
     const prior = cache.get(source.id);
@@ -282,6 +285,11 @@ export async function readEmployerBoards(
       pauses[source.id] = nextRateLimit(result.rateLimit, pauses[source.id], now);
       return limit(source);
     }
+    if (isClosed(result)) {
+      visits[source.id] = now;
+      totals.closedBoards.push(source.id);
+      return;
+    }
     if (result.status === 'failed') return fail(source);
     refusals = 0;
     delete pauses[source.id];
@@ -291,7 +299,8 @@ export async function readEmployerBoards(
   async function readOther({ id, name, type, board, url }) {
     const result = await readEmployerBoard({ id, name, type, board, url }, fetchImpl);
     add({ id }, result);
-    if (result.status === 'failed') fail({ id });
+    if (isClosed(result)) totals.closedBoards.push(id);
+    else if (result.status === 'failed') fail({ id });
     else cache.set(id, { at: now, result });
   }
   async function readAll(queue, width, read) {

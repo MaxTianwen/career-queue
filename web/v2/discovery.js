@@ -203,7 +203,7 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
       ...data.sources.map(source =>
         node(
           'p',
-          `${source.name} · ${{ complete: '完整读取', partial: '部分读取', failed: '读取失败' }[source.status] || '待核实'} · 读取 ${source.raw ?? source.count} 条，范围内 ${source.count} 条 · ${source.detailed ?? 0} 条正文${source.error ? ' · ' + source.error : ''}`
+          `${source.name} · ${{ complete: '完整读取', partial: '部分读取', failed: '读取失败' }[source.status] || '待核实'} · 读取 ${source.raw ?? source.count} 条，范围内 ${source.count} 条 · ${source.detailed ?? 0} 条正文${source.closedBoards ? ` · ${source.closedBoards.length} 个招聘板已关闭或搬走` : ''}${source.error ? ' · ' + source.error : ''}`
         )
       )
     );

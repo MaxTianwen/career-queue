@@ -17,11 +17,13 @@ export class CatalogueStore {
       sources = new Map(result.sources.map(source => [source.id, source]));
     const notItsTurn = job =>
       (job.sources || [job.source]).some(source => sources.get(source.id)?.postponedBoards?.includes(job.boardId));
+    const boardClosed = job => Boolean(sources.get('boards')?.closedBoards?.includes(job.boardId));
     const jobs = new Map(
       old.jobs
         .filter(
           job =>
             notItsTurn(job) ||
+            boardClosed(job) ||
             (job.sources || [job.source]).some(source => {
               const status = sources.get(source.id);
               if (!status || status.status === 'complete') return !status;
@@ -36,7 +38,8 @@ export class CatalogueStore {
           {
             ...job,
             sourceUpdatedAt: job.sourceUpdatedAt || old.finishedAt || null,
-            stale: notItsTurn(job) ? job.stale : true
+            stale: notItsTurn(job) ? job.stale : true,
+            boardClosed: notItsTurn(job) ? job.boardClosed : boardClosed(job)
           }
         ])
     );

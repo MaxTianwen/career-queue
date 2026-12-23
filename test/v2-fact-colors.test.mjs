@@ -117,7 +117,7 @@ test('multiple terms and months each receive their own stable labelled token; un
     const missing = factBadges({ term: '8 weeks' });
     assert.deepEqual(tokens(missing), [
       ['学期／年份未知', 'badge fact-token fact-unknown'],
-      ['8 周', 'badge fact-token fact-unknown']
+      ['8 周（约 2 个月）', 'badge fact-token fact-unknown']
     ]);
     assert.ok(!missing.children.some(n => n.className === 'duration-warning' || n.className === 'duration-evidence'));
     assert.ok(!tokens(missing).some(([label]) => label === '8 个月'));
