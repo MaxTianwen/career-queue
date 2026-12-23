@@ -141,7 +141,7 @@ test('view preferences persist only valid display modes and storage denial is ha
     )
   );
 });
-test('school filters omit source and offer only 4, 8, 12 and 16 month terms', () => {
+test('school filters omit source and offer about 3, 4, 8, 12 and 16 months', () => {
   const before = [globalThis.document, globalThis.Option];
   class N {
     constructor(tag) {
@@ -185,7 +185,7 @@ test('school filters omit source and offer only 4, 8, 12 and 16 month terms', ()
         .querySelectorAll()
         .find(n => n.name === 'months')
         .children.map(n => n.value),
-      ['', '4', '8', '12', '16']
+      ['', '3', '4', '8', '12', '16']
     );
   } finally {
     [globalThis.document, globalThis.Option] = before;

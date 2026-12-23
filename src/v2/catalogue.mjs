@@ -199,10 +199,11 @@ class DetailReader {
   refuses(job) {
     return this.denied.has(accessScope({ ...job, detailFetchUrl: catalogueDetailTarget(job).url }));
   }
-  // The host asked longest ago goes first, so every employer gets its turn.
-  inTurn(records) {
-    const asked = raw => (raw?.url && this.rates.get(accessScope(catalogueDetailTarget(raw)))?.lastAttemptAt) || 0;
-    return [...records].sort((a, b) => asked(a) - asked(b));
+  // Postings without a JD go first; among them the host asked longest ago, so every employer gets its turn.
+  inTurn(records, cached) {
+    const known = raw => (raw?.url && cached.get(postingUrl(raw.url))?.jd ? 1 : 0),
+      asked = raw => (raw?.url && this.rates.get(accessScope(catalogueDetailTarget(raw)))?.lastAttemptAt) || 0;
+    return [...records].sort((a, b) => known(a) - known(b) || asked(a) - asked(b));
   }
   async get(raw) {
     const scope = accessScope({ ...raw, detailFetchUrl: catalogueDetailTarget(raw).url }),
@@ -268,10 +269,14 @@ const DETAIL_FIELDS = [
   'durationSource',
   'durationEvidence'
 ];
-// A detail read in the last day is good enough to reuse.
+// A detail read in the last day is good enough to reuse. Workday allows few reads, so there it is a week,
+// even when a later read was refused: those reads go to postings that have no JD yet.
 function freshDetail(previous, now) {
-  const age = now - Date.parse(previous?.sourceEvidence?.retrievedAt || previous?.sourceUpdatedAt || '');
-  return previous?.jd && !previous.detailError && !rateState(previous) && age >= 0 && age < 24 * HOUR;
+  if (!previous?.jd) return false;
+  const age = now - Date.parse(previous.sourceEvidence?.retrievedAt || previous.sourceUpdatedAt || ''),
+    limited = Boolean(rateState(previous));
+  if (age < 0 || (previous.detailError && !limited)) return false;
+  return onWorkday(previous) ? age < 7 * 24 * HOUR : !limited && age < 24 * HOUR;
 }
 // Fills in the full JD: from the last refresh, or from the employer unless it asked us to wait or stop.
 async function withDetail(job, { raw, source, previous, details, now }) {
@@ -401,7 +406,7 @@ export async function fetchCatalogue({
         records = result.jobs || [];
       let count = 0,
         detailed = 0;
-      await inParallel(details.inTurn(records), 3, async raw => {
+      await inParallel(details.inTurn(records, cached), 3, async raw => {
         try {
           const job = await addPosting(raw, source);
           if (job) count++;
@@ -418,6 +423,7 @@ export async function fetchCatalogue({
         count,
         detailed,
         ...(Array.isArray(result.failedBoards) ? { failedBoards: result.failedBoards } : {}),
+        ...(result.closedBoards?.length ? { closedBoards: result.closedBoards } : {}),
         ...(result.postponedBoards?.length ? { postponedBoards: result.postponedBoards } : {}),
         ...(result.limited ? { limitedBoards: result.limited } : {}),
         error: result.error ? '来源未能完整读取，请稍后重试' : null

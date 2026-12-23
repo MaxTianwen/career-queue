@@ -53,12 +53,12 @@ test('host cooldown persists in isolated SQLite, keeps old JD, suppresses queued
   s.saveCatalogue({
     jobs: [
       catalogueJob(
-        { ...base, jd: body, sourceEvidence: { retrievedAt: new Date(now - 25 * 3600000).toISOString() } },
+        { ...base, jd: body, sourceEvidence: { retrievedAt: new Date(now - 8 * 86400000).toISOString() } },
         source
       )
     ],
     sources: [{ ...source, status: 'complete' }],
-    finishedAt: new Date(now - 25 * 3600000).toISOString()
+    finishedAt: new Date(now - 8 * 86400000).toISOString()
   });
   let calls = 0,
     clock = now,
@@ -82,16 +82,17 @@ test('host cooldown persists in isolated SQLite, keeps old JD, suppresses queued
     });
     return s.saveCatalogue(result).jobs;
   }
+  const saved = () => jobs.find(job => job.jd);
   let jobs = await run();
   assert.equal(calls, 1);
-  assert.equal(jobs[0].jd, body);
-  assert(jobs[0].stale);
-  assert.equal(jobs[0].detailAccessDenied, false);
-  assert.equal(jobs[0].detailRateLimit.nextRetryAt, now + 3600000);
+  assert.equal(saved().jd, body);
+  assert(saved().stale);
+  assert.equal(saved().detailAccessDenied, false);
+  assert.equal(saved().detailRateLimit.nextRetryAt, now + 3600000);
   clock += 3599999;
   jobs = await run();
   assert.equal(calls, 1);
-  assert.equal(jobs[0].detailRateLimit.attempts, 1);
+  assert.equal(saved().detailRateLimit.attempts, 1);
   clock += 1;
   fail = false;
   jobs = await run();

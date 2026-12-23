@@ -5,7 +5,7 @@ import { publicationFacts, publicationLabel } from '../../src/publication-facts.
 import { deadlineExpired } from '../../src/deadlines.mjs';
 import { jobCategory } from '../../src/job-category.mjs';
 import { countryFilterFacts, remoteFacts, usRemoteEligibility, contentMemo } from '../../src/job-country.mjs';
-import { durationFacts, intervalMonths } from '../../src/duration-facts.mjs';
+import { durationFacts, intervalMonths, weeksInMonths } from '../../src/duration-facts.mjs';
 import { classifyResume } from '../../src/resume-track.mjs';
 // Display and filtering only. Unknown facts stay unknown; never alter eligibility or records.
 export function platform(url) {
@@ -164,15 +164,7 @@ export function matchesOpportunity(job, filters = {}) {
       )
         return false;
     } else {
-      const stated = [
-        ...f.durations,
-        ...f.durationInfo.ranges.filter(r => r.unit === 'months'),
-        ...f.durationInfo.other.filter(r => r.unit === 'months').map(r => ({ min: r.value, max: r.value }))
-      ];
-      // Only start and end given: compare with the months in between.
-      const lengths = stated.length
-        ? stated
-        : f.durationInfo.intervals.map(intervalMonths).map(months => ({ min: months, max: months }));
+      const lengths = lengthsInMonths(f);
       if (
         !matches(
           lengths.length,
@@ -260,6 +252,22 @@ export function placementGroups(placements) {
   }
   return [...groups.values()];
 }
+// Stated months win; then stated weeks; then the months between a start and an end.
+function lengthsInMonths({ durations, durationInfo: { ranges, other, intervals } }) {
+  const single = value => ({ min: value, max: value }),
+    stated = [...ranges, ...other.map(item => ({ ...single(item.value), unit: item.unit }))],
+    months = [...durations, ...stated.filter(r => r.unit === 'months')],
+    weeks = stated.filter(r => r.unit === 'weeks');
+  if (months.length) return months;
+  if (weeks.length) return weeks.map(r => ({ min: weeksInMonths(r.min), max: weeksInMonths(r.max) }));
+  return intervals.map(intervalMonths).map(single);
+}
+const span = (min, max) => (min === max ? String(min) : `${min}–${max}`);
+// "6 个月", "12 周（约 3 个月）"
+const lengthLabel = (min, max, unit) =>
+  unit === 'weeks'
+    ? `${span(min, max)} 周（约 ${span(weeksInMonths(min), weeksInMonths(max))} 个月）`
+    : `${span(min, max)} 个月`;
 const intervalLabel = item => `${item.start} 至 ${item.end}（约 ${intervalMonths(item)} 个月）`;
 export function factsLabel(job) {
   const f = opportunityFacts(job);
@@ -278,7 +286,7 @@ export function factsLabel(job) {
     });
     return labels.join(' · ') + ' · ' + f.platform.name;
   }
-  return `${termLabels(f)} · ${f.durations.map(d => (d.min === d.max ? d.min : d.min + '–' + d.max)).join(' / ') || f.durationInfo.ranges.map(v => v.min + '–' + v.max + (v.unit === 'weeks' ? ' 周' : ' 个月')).join(' / ') || f.durationInfo.other.map(v => v.value + (v.unit === 'weeks' ? ' 周' : ' 个月')).join(' / ') || f.durationInfo.intervals.map(intervalLabel).join(' / ') || '时长未知'}${f.durations.length ? ' 个月' : ''} · ${f.platform.name} · ${job.url ? '官网投递' : '申请入口待核实'}`;
+  return `${termLabels(f)} · ${f.durations.map(d => (d.min === d.max ? d.min : d.min + '–' + d.max)).join(' / ') || f.durationInfo.ranges.map(v => lengthLabel(v.min, v.max, v.unit)).join(' / ') || f.durationInfo.other.map(v => lengthLabel(v.value, v.value, v.unit)).join(' / ') || f.durationInfo.intervals.map(intervalLabel).join(' / ') || '时长未知'}${f.durations.length ? ' 个月' : ''} · ${f.platform.name} · ${job.url ? '官网投递' : '申请入口待核实'}`;
 }
 export function mountFilters(container, onChange, { schoolOnly = false, country = 'CA', publication = true } = {}) {
   container.className = 'opportunity-filters';
@@ -344,8 +352,12 @@ export function mountFilters(container, onChange, { schoolOnly = false, country 
         ['fall', 'Fall']
       ]
     ],
-    // Co-op and intern terms are 4, 8, 12 or 16 months; a "3–4 months" range still matches 4.
-    ['months', '时长（月）', [['', '所有时长'], ...[4, 8, 12, 16].map(n => [String(n), n + ' 个月'])]],
+    // Co-op terms are 4, 8, 12 or 16 months, summer internships often 12 weeks; "3–4 months" matches both.
+    [
+      'months',
+      '时长（月）',
+      [['', '所有时长'], ['3', '约 3 个月（12 周）'], ...[4, 8, 12, 16].map(n => [String(n), n + ' 个月'])]
+    ],
     [
       'country',
       '国家筛选',
@@ -516,9 +528,9 @@ export function factBadges(job) {
   if (!facts.durationInfo.placements.length && facts.durations.length)
     for (const duration of facts.durations) token('months-' + duration.min);
   for (const range of facts.durationInfo.placements.length ? [] : facts.durationInfo.ranges)
-    token('unknown', `${range.min}–${range.max} ${range.unit === 'weeks' ? '周' : '个月'}`);
+    token('unknown', lengthLabel(range.min, range.max, range.unit));
   for (const item of facts.durationInfo.placements.length ? [] : facts.durationInfo.other)
-    token('unknown', `${item.value} ${item.unit === 'weeks' ? '周' : '个月'}`);
+    token('unknown', lengthLabel(item.value, item.value, item.unit));
   for (const item of facts.durationInfo.intervals) token('unknown', intervalLabel(item));
   if (
     !facts.durations.length &&
@@ -537,6 +549,7 @@ export function factBadges(job) {
     }
     box.append(choices);
   }
+  if (job.boardClosed) token('unknown', '招聘板已关闭，可能已停招');
   if (job.eligibilityReview) token('unknown', '资格待核实');
   const countryFacts = countryFilterFacts(job),
     countries = countryFacts.workplaceCountries,
@@ -707,6 +720,7 @@ export function freshnessSummary(job, now = Date.now()) {
     );
   } else if (job.detailAccessDenied) parts.push('来源拒绝访问，已停止自动重试');
   if (job.detailError) parts.push(`原因：${job.detailError}`);
+  if (job.boardClosed) parts.push('公司的招聘板已关闭或搬走，岗位可能已停招，请打开官网确认');
   if (job.stale || (job.detailError && job.jd)) parts.push('当前显示上次正文，尚未重新核验');
   else if (!job.jd) parts.push('尚无完整正文');
   p.textContent = parts.join(' · ');

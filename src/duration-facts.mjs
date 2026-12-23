@@ -4,6 +4,7 @@ const clean = s =>
   String(s || '')
     .replace(/\u00a0/g, ' ')
     .replace(/[\u2010\u2011]/g, '-')
+    .replace(/(\d)\s+consecutive\s+(?=weeks?\b|months?\b)/gi, '$1 ')
     .trim();
 // Validated, current school fields describe this position; generic JD policy does not.
 export function verifiedSchoolDisplay(job = {}) {
@@ -30,6 +31,7 @@ const aboutApplication = (before, after) =>
   /hear(?:d)? (?:back|from)|application.{0,35}(?:review|process)/i.test(before.slice(-80)) ||
   /^\s*(?:about|regarding) your application/i.test(after);
 const aboutSomethingElse = before =>
+  /(?:security|background|reference) (?:check|clearance|screening).{0,40}$/i.test(before) ||
   /(?:first|initial|past|last)\s*$/i.test(before) ||
   /parental|maternity|paternity|vacation|experience\s*(?:of|for|:)?\s*$/i.test(before.slice(-35));
 const around = (text, m) => ({
@@ -106,10 +108,14 @@ function readNumeric(job, found) {
 }
 function describesPlacement(text, m) {
   const { before, after } = around(text, m);
-  // "16 months (required) starting May 2027", "our 12-week program"
+  // "16 months (required) starting May 2027", "our 12-week program", "40 hours a week for approx. 16 weeks",
+  // "over (the course of) 12 weeks"
   const saysSo =
     /^\s*(?:\(\w+\)\s*)?starting\s+(?:in\s+)?[A-Z][a-z]+\s+20\d{2}/.test(after) ||
-    (/\bour\s*$/i.test(before) && /^[-\s]*program\b/i.test(after));
+    (/\bour\s*$/i.test(before) && /^[-\s]*program\b/i.test(after)) ||
+    /\bwork full[- ]time\b.{0,30}\bminimum of $/i.test(before) ||
+    /\bhours (?:a|per) week for (?:about |approx(?:\.|imately)? )?$/i.test(before) ||
+    (/\bover (?:the course of )?$/i.test(before) && /^(?:[.,]|\s+(?:you|we)\b)/i.test(after));
   return !(
     aboutApplication(before, after) ||
     /graduat.{0,50}(?:within|next|in)\s*$/i.test(before) ||
@@ -286,6 +292,8 @@ export function intervalMonths({ start, end, precision }) {
   const index = value => Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7));
   return index(end) - index(start) + 1;
 }
+// Weeks as months, for the length filter and labels only: 12 weeks is about 3, 16 about 4.
+export const weeksInMonths = weeks => Math.max(1, Math.round((weeks * 7) / 30.44));
 // Explicit month alternatives are availability windows, never an inferred school term.
 const WINDOW = prose(
   String.raw`\bFor (\d{1,2})[- ]month internships?\s*:\s*must be available MONTH/MONTH (20\d{2})\s*[-–]\s*MONTH/MONTH (20\d{2})`
