@@ -33,16 +33,6 @@
 html {
   font-size: 16px;
 }
-body {
-  margin: 0;
-  color: var(--ink);
-  font:
-    1.0625rem/1.65 -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    'Microsoft YaHei',
-    sans-serif;
-}
 a {
   color: var(--accent);
   text-underline-offset: 4px;
@@ -68,6 +58,8 @@ button,
   line-height: 1.4;
   text-decoration: none;
   cursor: pointer;
+  border-radius: 10px;
+  min-height: 44px;
 }
 button:hover,
 .button-link:hover {
@@ -78,6 +70,9 @@ button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--surface);
+  box-shadow:
+    0 2px 4px #075ab81c,
+    inset 0 1px #ffffff24;
 }
 button.quiet {
   border-color: transparent;
@@ -111,43 +106,22 @@ summary:focus-visible {
 .skip-link:focus {
   top: 12px;
 }
-body > header {
-  display: flex;
-  align-items: center;
-}
 .brand {
   color: var(--ink);
-  text-decoration: none;
   font-weight: 700;
-  white-space: nowrap;
-}
-.brand em {
-  font-style: normal;
 }
 #account {
   display: flex;
   align-items: center;
   margin-left: auto;
   min-width: 0;
-}
-#username {
-  overflow-wrap: anywhere;
+  gap: 8px;
 }
 main {
   min-height: calc(100vh - 160px);
 }
-body.signed-in main {
-  margin-left: 218px;
-}
 nav[aria-label='工作区'] {
   top: 132px;
-  left: 24px;
-}
-nav button {
-  border: 0;
-  justify-content: flex-start;
-  background: transparent;
-  color: var(--muted);
 }
 .heading {
   display: flex;
@@ -158,11 +132,6 @@ nav button {
 }
 .heading p {
   margin: 6px 0 0;
-}
-.workspace-heading {
-  padding-bottom: 30px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 32px;
 }
 .workspace-heading > div {
   min-width: 0;
@@ -211,7 +180,6 @@ small,
 .panel {
   padding: 28px;
   background: var(--surface);
-  min-width: 0;
 }
 .narrow {
   max-width: 800px;
@@ -329,7 +297,6 @@ details[open] > summary {
   margin-bottom: 12px;
 }
 .source-panel,
-.school-import,
 #school-tab {
   padding: 6px 0;
   border-top: 1px solid var(--line);
@@ -347,7 +314,6 @@ details[open] > summary {
 }
 .opportunity-filters {
   align-items: start;
-  border-bottom: 1px solid var(--line);
 }
 .opportunity-filters input:not([type='checkbox']),
 .opportunity-filters select {
@@ -382,16 +348,10 @@ details[open] > summary {
   font-size: 1rem;
   color: var(--muted);
   margin: 0 0 4px;
-}
-.recommendation-card {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  grid-column: 1/-1;
 }
 .opportunity-grid > .recommendation-card {
   margin: 0;
-}
-.card-header {
-  margin-bottom: 16px;
 }
 .fact-badges {
   align-items: center;
@@ -421,9 +381,6 @@ details[open] > summary {
 }
 .school-opportunity.recommendation-card {
   border-top: 4px solid var(--school);
-}
-.route-summary {
-  font-weight: 600;
 }
 .fact-badges > .fact-token {
   padding: 4px 10px;
@@ -513,9 +470,6 @@ details[open] > summary {
 .fill-jd select {
   max-width: 100%;
 }
-.card-detail {
-  border-top: 0;
-}
 .card-detail small {
   display: block;
   margin: 8px 0;
@@ -526,9 +480,6 @@ details[open] > summary {
 }
 .card-detail > button {
   margin: 14px 0;
-}
-.card-actions {
-  flex-wrap: wrap;
 }
 .card-actions > .primary {
   flex: 1;
@@ -544,9 +495,7 @@ details[open] > summary {
   font-size: 1rem;
 }
 .empty {
-  border-block: 1px solid var(--line);
   color: var(--muted);
-  text-align: center;
 }
 .empty:empty {
   display: none;
@@ -633,11 +582,6 @@ details[open] > summary {
   display: inline-block;
   margin-bottom: 12px;
 }
-#confirmation-form {
-  padding: 24px;
-  border: 1px solid var(--line);
-  background: var(--paper);
-}
 .submission-record {
   border-top: 1px solid var(--line);
   margin-top: 20px;
@@ -692,6 +636,7 @@ details[open] > summary {
   margin: 16px 0;
   border-block: 1px solid var(--line);
   font-size: 1rem;
+  overflow-wrap: anywhere;
 }
 .match-view:empty {
   display: none;
@@ -772,14 +717,6 @@ pre {
   border: 1px solid var(--line);
   background: var(--surface);
 }
-dialog {
-  border: 1px solid var(--control);
-  background: var(--surface);
-  color: var(--ink);
-  width: min(1000px, calc(100vw - 32px));
-  max-height: 92vh;
-  padding: 24px;
-}
 dialog .heading {
   position: sticky;
   top: 0;
@@ -790,8 +727,6 @@ dialog .heading {
 }
 .auth-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 470px);
-  align-items: center;
   max-width: 1120px;
 }
 .intro h1 {
@@ -808,21 +743,8 @@ body > footer {
   gap: 16px;
   border-top: 1px solid var(--line);
 }
-body.signed-in > footer {
-  margin-left: 218px;
-}
-.table-scroll {
-  overflow-x: auto;
-}
-.opportunity-table th {
-  font-weight: 650;
-  border-block: 1px solid var(--line);
-}
 .opportunity-table .card-header {
   margin-bottom: 10px;
-}
-.opportunity-table .card-actions {
-  padding-top: 8px;
 }
 .opportunity-table .school-opportunity td:first-child {
   border-left: 4px solid var(--school);
@@ -865,9 +787,6 @@ body.signed-in > footer {
   #username {
     max-width: 180px;
   }
-  .workspace-heading {
-    padding-bottom: 24px;
-  }
   .heading p {
     font-size: 1rem;
   }
@@ -893,11 +812,8 @@ body.signed-in > footer {
   #username {
     margin-right: auto;
   }
-  .filter-extra,
   .opportunity-filters > button {
     grid-column: 1;
-  }
-  .opportunity-filters > button {
     justify-self: start;
   }
   .card-actions {
@@ -933,9 +849,6 @@ body.signed-in > footer {
   right: 24px;
   font-size: 15px;
   color: var(--muted);
-}
-.card-publication {
-  overflow-wrap: anywhere;
 }
 .file-row > div {
   flex: 1;
@@ -1025,9 +938,6 @@ body.signed-in > footer {
 .card-resume-selection {
   margin: 0;
 }
-.match-view {
-  overflow-wrap: anywhere;
-}
 @media (forced-colors: active) {
   .score-ring {
     border: 3px solid CanvasText;
@@ -1040,10 +950,14 @@ body.signed-in > footer {
 
 /* ---- Page layout and cards ---- */
 body {
+  margin: 0;
+  color: var(--ink);
   background: var(--paper);
-  font-family: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
-  font-size: 1.0625rem;
-  line-height: 1.65;
+  font:
+    1.0625rem/1.65 'Segoe UI',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    sans-serif;
 }
 button,
 input,
@@ -1051,16 +965,6 @@ select,
 textarea,
 pre {
   font-family: inherit;
-}
-button,
-.button-link {
-  border-radius: 10px;
-  min-height: 44px;
-}
-button.primary {
-  box-shadow:
-    0 2px 4px #075ab81c,
-    inset 0 1px #ffffff24;
 }
 button.primary:hover {
   background: var(--accent);
@@ -1073,6 +977,8 @@ button:disabled {
   box-shadow: none;
 }
 body > header {
+  display: flex;
+  align-items: center;
   min-height: 64px;
   padding: 10px max(24px, calc((100vw - 1320px) / 2));
   background: var(--surface);
@@ -1080,25 +986,26 @@ body > header {
   gap: 20px;
 }
 .brand {
+  text-decoration: none;
+  white-space: nowrap;
   font-family: inherit;
   font-size: 22px;
   letter-spacing: -0.6px;
 }
 .brand em {
+  font-style: normal;
   color: var(--accent);
 }
 .edition {
   font-size: 14px;
   color: var(--muted);
 }
-#account {
-  gap: 8px;
-}
 #account button {
   font-size: 14px;
   padding: 8px 10px;
 }
 #username {
+  overflow-wrap: anywhere;
   font-size: 14px;
 }
 main,
@@ -1108,6 +1015,7 @@ body.signed-in main {
   padding: 20px 28px 72px;
 }
 nav[aria-label='工作区'] {
+  left: 24px;
   position: static;
   display: flex;
   flex-direction: row;
@@ -1118,6 +1026,10 @@ nav[aria-label='工作区'] {
   border-bottom: 1px solid var(--line);
 }
 nav button {
+  border: 0;
+  justify-content: flex-start;
+  background: transparent;
+  color: var(--muted);
   border-radius: 10px;
   padding: 10px 16px;
   min-height: 44px;
@@ -1374,18 +1286,12 @@ nav button svg {
   gap: 18px;
   align-items: stretch;
 }
-.list-meta {
-  grid-column: 1/-1;
-}
 .recommendation-card {
-  display: flex;
-  flex-direction: column;
-  position: relative;
+  overflow-wrap: anywhere;
   border: 1px solid var(--line);
   border-radius: 18px;
   padding: 23px;
   gap: 0;
-  background: var(--surface);
 }
 .recommendation-card:hover {
   border-color: var(--control);
@@ -1450,6 +1356,7 @@ nav button svg {
   background: var(--surface);
 }
 .route-summary {
+  font-weight: 600;
   font-size: 14px;
   line-height: 1.6;
   color: var(--school);
@@ -1491,6 +1398,7 @@ nav button svg {
   font-size: 15px;
 }
 .card-actions {
+  flex-wrap: wrap;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
@@ -1549,6 +1457,8 @@ nav button svg {
   color: var(--muted);
 }
 .opportunity-table th {
+  font-weight: 650;
+  border-block: 1px solid var(--line);
   padding: 13px 18px;
   background: var(--accent-soft);
   color: var(--muted);
@@ -1628,6 +1538,7 @@ nav button svg {
   background: var(--surface);
 }
 .panel {
+  min-width: 0;
   border-radius: 16px;
   border: 1px solid var(--line);
   box-shadow: 0 4px 16px #243a5506;
@@ -1647,15 +1558,26 @@ nav button svg {
   box-shadow: 0 2px 10px #20365315;
 }
 dialog {
+  border: 1px solid var(--control);
+  background: var(--surface);
+  color: var(--ink);
+  width: min(1000px, calc(100vw - 32px));
+  max-height: 92vh;
+  padding: 24px;
   border-radius: 18px;
 }
 dialog::backdrop {
   background: #14233d80;
 }
 #confirmation-form {
+  padding: 24px;
+  border: 1px solid var(--line);
+  background: var(--paper);
   border-radius: 12px;
 }
 .auth-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 470px);
+  align-items: center;
   gap: 60px;
   margin: 48px auto;
 }
@@ -1670,6 +1592,7 @@ dialog::backdrop {
   padding: 32px;
 }
 .empty {
+  text-align: center;
   grid-column: 1/-1;
   border: 1px dashed var(--control);
   border-radius: 14px;
@@ -1972,6 +1895,11 @@ body.signed-in > footer {
 
 /* Physical depth without layout changes or pointer-driven rendering. */
 .recommendation-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--surface);
   box-shadow:
     inset 0 1px 0 var(--surface),
     0 2px 3px #20365308,
@@ -2025,6 +1953,7 @@ body.signed-in > footer {
   }
 }
 .card-publication {
+  overflow-wrap: anywhere;
   font-size: 12px;
   color: var(--muted);
   margin: 6px 0;
@@ -2138,22 +2067,10 @@ body.signed-in > footer {
 #file-preview-dialog[open] {
   min-height: 160px;
 }
-.application-table-scroll {
-  max-width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-.application-table {
-  border-collapse: collapse;
-  width: 100%;
-  table-layout: fixed;
-}
-.application-table caption {
-  text-align: left;
-}
 .application-company {
   overflow-wrap: anywhere;
+  font-weight: 500;
+  color: var(--muted);
 }
 .application-table button {
   min-height: 36px;
@@ -2185,16 +2102,21 @@ body.signed-in > footer {
 
 /* Application table: compact hierarchy, explicit channel labels and aligned dates. */
 .application-table-scroll {
+  border: 1px solid var(--line);
+  background: var(--surface);
   border-color: var(--accent-line);
   border-radius: 12px;
-  box-shadow: 0 2px 5px #20365305;
 }
 .application-table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
   min-width: 1180px;
   font-size: 15px;
   color: var(--ink);
 }
 .application-table caption {
+  text-align: left;
   padding: 12px 16px;
   font-size: 14px;
   font-weight: 600;
@@ -2275,10 +2197,6 @@ body.signed-in > footer {
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
-}
-.application-company {
-  font-weight: 500;
-  color: var(--muted);
 }
 .application-title-text {
   font-size: 16px;
@@ -2568,6 +2486,9 @@ body.signed-in > footer {
   margin: 10px 0 8px;
 }
 .application-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  box-shadow: 0 2px 5px #20365305;
   margin-top: 12px;
 }
 @media (forced-colors: active) {
