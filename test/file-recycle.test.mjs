@@ -5,14 +5,14 @@ import { workspaceServer } from '../src/v2/server.mjs';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { addMember, addMemberTo } from './helpers/accounts.mjs';
 const bytes = Buffer.from('%PDF-1.4\n synthetic file for recycle checks'),
   password = 'Synthetic File Test Password 2026!';
 async function fixture(t) {
   const s = new WorkspaceStore(':memory:');
-  s.db.prepare("UPDATE settings SET value=1 WHERE name='registration_open'").run();
   t.after(() => s.close());
-  const a = await s.authenticate({ username: 'alice', password }, true),
-    b = await s.authenticate({ username: 'bob', password }, true);
+  const a = await addMember(s, 'alice', password),
+    b = await addMember(s, 'bob', password);
   return { s, a: a.user.id, b: b.user.id };
 }
 test('file recycle preserves exact names/bytes, is idempotent, owner checked and export keeps trash', async t => {
@@ -79,7 +79,6 @@ test('active files block recycle; historical files archive and retain owned read
 test('HTTP filename encoding, CSRF, ownership and trash/restore routes use isolated workspace', async t => {
   const database = resolve('output/test-runs', 'file-recycle-' + randomUUID(), 'db.sqlite');
   const setup = new WorkspaceStore(database);
-  setup.db.prepare("UPDATE settings SET value=1 WHERE name='registration_open'").run();
   setup.close();
   const server = workspaceServer({
     database,
@@ -90,13 +89,8 @@ test('HTTP filename encoding, CSRF, ownership and trash/restore routes use isola
   t.after(() => new Promise(r => server.close(r)));
   const origin = 'http://127.0.0.1:' + server.address().port;
   const register = async username => {
-    const r = await fetch(origin + '/api/register', {
-      method: 'POST',
-      headers: { Origin: origin, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password })
-    });
-    const j = await r.json();
-    return { Cookie: r.headers.get('set-cookie').split(';')[0], 'X-CQ-CSRF': j.csrf, Origin: origin };
+    const { token, csrf } = await addMemberTo(database, username, password);
+    return { Cookie: 'cq_v2_session=' + token, 'X-CQ-CSRF': csrf, Origin: origin };
   };
   const a = await register('alice'),
     b = await register('bob'),

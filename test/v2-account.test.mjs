@@ -5,22 +5,21 @@ import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { WorkspaceStore } from '../src/v2/store.mjs';
 import { recoverAccount } from '../src/v2/account-recovery.mjs';
+import { addMember } from './helpers/accounts.mjs';
 const password = 'Synthetic original password!',
   next = 'Synthetic changed password!';
 async function fixture(t) {
   const directory = resolve('output/test-runs', `v2-account-${randomUUID()}`),
     database = resolve(directory, 'workspace.sqlite');
   const store = new WorkspaceStore(database);
-  store.db.prepare("UPDATE settings SET value=1 WHERE name='registration_open'").run();
   t.after(() => store.close());
-  const a = await store.authenticate({ username: 'alice', password }, true),
-    b = await store.authenticate({ username: 'bob', password }, true);
+  const a = await addMember(store, 'alice', password),
+    b = await addMember(store, 'bob', password);
   return { store, a, b, directory, database };
 }
-test('v2 local recovery retains role, registration, records and other account sessions', async t => {
+test('v2 local recovery retains role, records and other account sessions', async t => {
   const f = await fixture(t);
   f.store.db.prepare("UPDATE users SET role='admin' WHERE id=?").run(f.a.user.id);
-  f.store.setRegistration(f.a.user.id, false);
   const job = f.store.saveJob(f.a.user.id, { company: 'Own employer', title: 'Intern', notes: 'Keep note' });
   const path = await recoverAccount({ ...f, username: 'alice' }),
     text = await readFile(path, 'utf8'),
@@ -30,7 +29,6 @@ test('v2 local recovery retains role, registration, records and other account se
   await assert.rejects(f.store.authenticate({ username: 'alice', password }), { status: 401 });
   const fresh = await f.store.authenticate({ username: 'alice', password: reset });
   assert.equal(fresh.user.role, 'admin');
-  assert.equal(f.store.registrationOpen(), false);
   assert.deepEqual(f.store.job(f.a.user.id, job.id), job);
   await assert.rejects(recoverAccount({ ...f, username: 'missing' }), /不存在/);
   assert.equal((await readdir(f.directory)).filter(p => p.startsWith('recovery-')).length, 1);

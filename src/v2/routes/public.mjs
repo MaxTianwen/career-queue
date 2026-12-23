@@ -2,8 +2,8 @@ import { workspaceId } from '../../background-services.mjs';
 import { readJson, sessionCookie, sessionToken } from '../http.mjs';
 
 const address = req => req.socket.remoteAddress || 'unknown';
-async function signIn({ store, req, res }, register) {
-  const account = await store.authenticate(await readJson(req), register, address(req));
+async function signIn({ store, req, res }) {
+  const account = await store.authenticate(await readJson(req), address(req));
   const previous = sessionToken(req);
   if (previous) store.logout(previous);
   res.setHeader('Set-Cookie', sessionCookie(account.token));
@@ -22,7 +22,5 @@ export const publicRoutes = [
       ready: true
     })
   ],
-  ['GET', '/api/registration', ({ store }) => ({ registrationOpen: store.registrationOpen() })],
-  ['POST', '/api/login', context => signIn(context, false)],
-  ['POST', '/api/register', context => signIn(context, true)]
+  ['POST', '/api/login', signIn]
 ];

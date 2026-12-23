@@ -10,6 +10,7 @@ import { WorkspaceStore } from '../src/v2/store.mjs';
 import { SESSION_MS, FILE_BYTES } from '../src/v2/store/shared.mjs';
 import { catalogueJob, fetchCatalogue, recommend } from '../src/v2/catalogue.mjs';
 import { scoreFor } from '../src/v2/resume.mjs';
+import { addMember, addMemberTo } from './helpers/accounts.mjs';
 
 const password = 'Synthetic test password 2026!';
 const changedPassword = 'Another synthetic password 2026!';
@@ -157,7 +158,6 @@ async function upload(f, auth, name = 'resume.pdf') {
 async function fixture(t, options = {}) {
   const database = resolve('output/test-runs', `v2-${randomUUID()}`, 'workspace.sqlite');
   const setup = new WorkspaceStore(database);
-  setup.db.prepare("UPDATE settings SET value=1 WHERE name='registration_open'").run();
   setup.close();
   let server;
   async function start() {
@@ -210,9 +210,8 @@ async function fixture(t, options = {}) {
     });
   }
   async function account(username) {
-    const res = await call('/api/register', { method: 'POST', value: { username, password } });
-    assert.equal(res.status, 200, res.text);
-    return { cookie: res.headers['set-cookie'][0].split(';')[0], csrf: res.data.csrf, id: res.data.user.id };
+    const { token, csrf, user } = await addMemberTo(database, username, password);
+    return { cookie: 'cq_v2_session=' + token, csrf, id: user.id };
   }
   async function syncSchool(auth, text) {
     const result = await call('/api/school/preview', { auth, method: 'POST', value: { text } });
@@ -312,14 +311,9 @@ test('v2 logout and new login revoke prior sessions, persisted expiry rejects ol
   let clock = Date.now();
   const f = await fixture(t, { now: () => clock }),
     a = await f.account('alice');
-  assert.match(
-    (await f.call('/api/register', { method: 'POST', value: { username: 'second', password } })).headers[
-      'set-cookie'
-    ][0],
-    /HttpOnly; SameSite=Strict/
-  );
   const login = await f.call('/api/login', { method: 'POST', value: { username: 'alice', password } });
   assert.equal(login.status, 200);
+  assert.match(login.headers['set-cookie'][0], /HttpOnly; SameSite=Strict/);
   assert.equal((await f.call('/api/session', { auth: a })).status, 401);
   const current = { cookie: login.headers['set-cookie'][0].split(';')[0], csrf: login.data.csrf };
   await f.call('/api/jobs', { method: 'POST', auth: current, value: job });
@@ -343,9 +337,8 @@ test('v2 authentication validates credentials and keeps salts, password hashes a
         .error,
       '账号或密码不正确'
     );
-  assert.equal((await f.call('/api/register', { method: 'POST', value: { username: 'ALICE', password } })).status, 409);
   assert.equal(
-    (await f.call('/api/register', { method: 'POST', value: { username: 'tiny', password: 'short' } })).status,
+    (await f.call('/api/login', { method: 'POST', value: { username: 'tiny', password: 'short' } })).status,
     400
   );
   const session = (await f.call('/api/session', { auth: a })).text;
@@ -419,14 +412,9 @@ test('v2 logout during a pending JSON body cannot commit private data', async t 
   }
 });
 
-test('v2 concurrent registration cannot replace an account and old page tokens reject a new account cookie', async t => {
+test('v2 old page tokens reject a new account cookie', async t => {
   const f = await fixture(t);
-  const registrations = await Promise.all(
-    [1, 2].map(() => f.call('/api/register', { method: 'POST', value: { username: 'alice', password } }))
-  );
-  assert.deepEqual(registrations.map(r => r.status).sort(), [200, 409]);
-  const registered = registrations.find(r => r.status === 200);
-  const a = { cookie: registered.headers['set-cookie'][0].split(';')[0], csrf: registered.data.csrf };
+  const a = await f.account('alice');
   const b = await f.account('bob');
   const stalePage = { cookie: b.cookie, csrf: a.csrf };
   assert.equal((await f.call('/api/jobs', { auth: stalePage })).status, 403);
@@ -470,9 +458,8 @@ test('v2 file quota and immutable versions are enforced per owner', async t => {
   const database = resolve('output/test-runs', `v2-quota-${randomUUID()}`, 'workspace.sqlite');
   const store = new WorkspaceStore(database);
   t.after(() => store.close());
-  store.db.prepare("UPDATE settings SET value=1 WHERE name='registration_open'").run();
-  const a = await store.authenticate({ username: 'alice', password }, true),
-    b = await store.authenticate({ username: 'bob', password }, true);
+  const a = await addMember(store, 'alice', password),
+    b = await addMember(store, 'bob', password);
   const bytes = Buffer.alloc(FILE_BYTES);
   bytes.write('%PDF-1.7');
   const files = Array.from({ length: 4 }, () => store.saveFile(a.user.id, 'resume.pdf', bytes));
@@ -483,7 +470,7 @@ test('v2 file quota and immutable versions are enforced per owner', async t => {
   assert.equal(store.files(a.user.id).length, 4);
 });
 
-test('v2 local admin controls registration but cannot read another user workspace', async t => {
+test('v2 local admin cannot read another user workspace', async t => {
   const f = await fixture(t),
     member = await f.account('member');
   const memberJob = (await f.call('/api/jobs', { method: 'POST', auth: member, value: job })).data;
@@ -497,40 +484,9 @@ test('v2 local admin controls registration but cannot read another user workspac
   assert.equal(login.data.user.role, 'admin');
   const admin = { cookie: login.headers['set-cookie'][0].split(';')[0], csrf: login.data.csrf };
   assert.equal((await f.call('/api/session', { auth: admin })).data.user.role, 'admin');
-  assert.equal(
-    (
-      await f.call('/api/admin/registration', {
-        method: 'PUT',
-        auth: member,
-        value: { registrationOpen: false, role: 'admin' }
-      })
-    ).status,
-    403
-  );
-  assert.equal(
-    (await f.call('/api/admin/registration', { method: 'PUT', auth: admin, value: { registrationOpen: false } }))
-      .status,
-    200
-  );
-  assert.equal(
-    (await f.call('/api/register', { method: 'POST', value: { username: 'blocked', password } })).status,
-    403
-  );
   assert.equal((await f.call(`/api/jobs/${memberJob.id}`, { auth: admin })).status, 404);
   await f.restart();
-  assert.equal((await f.call('/api/registration')).data.registrationOpen, false);
   assert.equal((await f.call('/api/login', { method: 'POST', value: { username: 'member', password } })).status, 200);
-  assert.equal(
-    (await f.call('/api/admin/registration', { method: 'PUT', auth: admin, value: { registrationOpen: 'false' } }))
-      .status,
-    400
-  );
-  await f.call('/api/admin/registration', { method: 'PUT', auth: admin, value: { registrationOpen: true } });
-  const attempt = await f.call('/api/register', {
-    method: 'POST',
-    value: { username: 'forgedadmin', password, role: 'admin' }
-  });
-  assert.equal(attempt.data.user.role, 'member');
 });
 
 test('v2 provisioning never overwrites an existing account or silently elevates it', async t => {

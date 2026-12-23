@@ -9,17 +9,16 @@ import { DatabaseSync } from 'node:sqlite';
 import * as service from '../src/v2/server.mjs';
 import { WorkspaceStore } from '../src/v2/store.mjs';
 import { backupWorkspace, restoreWorkspace } from '../src/v2/backup.mjs';
+import { addMember } from './helpers/accounts.mjs';
 const start = options => service.startWorkspace(options);
 const stop = server => new Promise(r => server.close(r));
-test('restore closes registration only in restored copy while preserving live and backup policy/data', async t => {
-  const folder = resolve('output/test-runs', 'restore-policy-' + randomUUID()),
+test('restore ends sessions only in the restored copy and leaves the live data and the backup unchanged', async t => {
+  const folder = resolve('output/test-runs', 'restore-copy-' + randomUUID()),
     source = resolve(folder, 'live/db.sqlite'),
     s = new WorkspaceStore(source);
   t.after(() => s.close());
   const password = 'Synthetic restore policy password!',
-    admin = await s.createAdmin({ username: 'operator', password });
-  s.setRegistration(admin.id, true);
-  const a = await s.authenticate({ username: 'alice', password }, true),
+    a = await addMember(s, 'alice', password),
     job = s.saveJob(a.user.id, { company: 'Retain', title: 'Intern', notes: 'Private note' }),
     file = s.saveFile(a.user.id, 'original.pdf', Buffer.from('%PDF-1.7 synthetic original'));
   const backup = resolve(folder, 'backup'),
@@ -29,8 +28,7 @@ test('restore closes registration only in restored copy while preserving live an
   await restoreWorkspace(backup, restored);
   const r = new WorkspaceStore(resolve(restored, 'workspaces.sqlite'));
   try {
-    assert.equal(r.registrationOpen(), false);
-    assert.equal(s.registrationOpen(), true);
+    assert.ok(s.session(a.token));
     assert.deepEqual(await readFile(resolve(backup, 'workspaces.sqlite')), snapshot);
     assert.equal(r.session(a.token), null);
     assert.equal(r.job(a.user.id, job.id).notes, 'Private note');
@@ -86,8 +84,6 @@ test('initialization failure releases the bound port for a safe retry; startup e
     const response = await fetch('http://127.0.0.1:' + port + '/api/health');
     assert.equal(response.status, 200);
     assert.equal((await response.json()).ready, true);
-    const policy = await (await fetch('http://127.0.0.1:' + port + '/api/registration')).json();
-    assert.deepEqual(policy, { registrationOpen: false });
   } finally {
     await stop(server);
   }

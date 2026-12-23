@@ -9,6 +9,7 @@ import { request } from 'node:http';
 import { WorkspaceStore } from '../src/v2/store.mjs';
 import { workspaceServer } from '../src/v2/server.mjs';
 import { backupWorkspace, restoreWorkspace } from '../src/v2/backup.mjs';
+import { addMember } from './helpers/accounts.mjs';
 const password = 'Synthetic security password 2026!';
 async function fixture(t, options = {}) {
   const database = resolve('output/test-runs', 'security-' + randomUUID(), 'db.sqlite');
@@ -17,8 +18,7 @@ async function fixture(t, options = {}) {
   t.after(() => s.close());
   const admin = await s.createAdmin({ username: 'operator', password }),
     root = await s.authenticate({ username: 'operator', password });
-  const invite = name => s.security.issue(admin.id, { username: name, confirmed: true, requestId: randomUUID() });
-  const member = async name => s.authenticate({ username: name, password, invitation: invite(name).code }, true);
+  const member = name => addMember(s, name, password);
   const server = workspaceServer({
     database,
     now: () => time,
@@ -60,123 +60,34 @@ async function fixture(t, options = {}) {
       req.end(value === undefined ? undefined : JSON.stringify(value));
     });
   }
-  return { s, root, admin, invite, member, call, database, advance: n => (time += n) };
+  return { s, root, admin, member, call, database, advance: n => (time += n) };
 }
-test('new workspaces deny open registration; legacy setting survives migration without altering private data', async t => {
-  const f = await fixture(t);
-  assert.equal(f.s.registrationOpen(), false);
-  assert.equal(
-    (await f.call('/api/register', { method: 'POST', value: { username: 'uninvited', password } })).status,
-    403
-  );
-  f.s.setRegistration(f.admin.id, true);
-  const a = await f.s.authenticate({ username: 'legacy', password, role: 'admin' }, true);
-  const job = f.s.saveJob(a.user.id, { company: 'Private', title: 'Intern' });
-  const again = new WorkspaceStore(f.database);
-  try {
-    assert.equal(again.registrationOpen(), true);
-    assert.equal(again.job(a.user.id, job.id).title, 'Intern');
-    assert.equal(again.session(a.token).role, 'member');
-  } finally {
-    again.close();
-  }
-});
-test('invites are username-bound, secret-hashed, confirmed, single-use, non-escalating and replay safe', async t => {
-  const f = await fixture(t),
-    requestId = randomUUID(),
-    input = { username: 'alice', confirmed: true, requestId };
-  assert.throws(() => f.s.security.issue(f.admin.id, { ...input, confirmed: false }), { status: 400 });
-  const i = f.s.security.issue(f.admin.id, input);
-  assert.throws(() => f.s.security.issue(f.admin.id, input), { status: 409 });
-  assert.ok(!JSON.stringify(f.s.security.invitations(f.admin.id)).includes(i.code));
-  assert.ok(!JSON.stringify(f.s.db.prepare('SELECT * FROM account_invitations').all()).includes(i.code));
-  await assert.rejects(f.s.authenticate({ username: 'bob', password, invitation: i.code }, true), { status: 403 });
-  const results = await Promise.allSettled(
-    [1, 2].map(() => f.s.authenticate({ username: 'alice', password, invitation: i.code, role: 'admin' }, true))
-  );
-  assert.equal(results.filter(x => x.status === 'fulfilled').length, 1);
-  assert.equal(results.find(x => x.status === 'fulfilled').value.user.role, 'member');
-  await assert.rejects(f.s.authenticate({ username: 'alice', password, invitation: i.code }, true), { status: 403 });
-  assert.equal(f.s.db.prepare("SELECT count(*) n FROM users WHERE username='alice'").get().n, 1);
-  assert.ok(!JSON.stringify(f.s.db.prepare('SELECT * FROM security_events').all()).includes(i.code));
-});
-test('expired/revoked invitations reject redemption, even when revoked during password derivation', async t => {
-  const f = await fixture(t),
-    i = f.invite('expired');
-  f.advance(86400001);
-  await assert.rejects(f.s.authenticate({ username: 'expired', password, invitation: i.code }, true), { status: 403 });
-  const j = f.invite('revoked'),
-    pending = f.s.authenticate({ username: 'revoked', password, invitation: j.code }, true);
-  f.s.security.revoke(f.admin.id, j.id, { confirmed: true });
-  await assert.rejects(pending, { status: 403 });
-  assert.equal(f.s.db.prepare("SELECT count(*) n FROM users WHERE username='revoked'").get().n, 0);
-});
-test('disable revokes sessions and in-flight login; enable preserves data without reviving old sessions; revision rejects repeats', async t => {
+test('an account an earlier version disabled stays signed out and keeps its data', async t => {
   const f = await fixture(t),
     a = await f.member('alice'),
     b = await f.member('bob'),
-    job = f.s.saveJob(a.user.id, { company: 'Retain', title: 'Intern' }),
-    file = f.s.saveFile(a.user.id, 'keep.pdf', Buffer.from('%PDF-1.7 keep'));
-  assert.throws(() => f.s.security.status(b.user.id, a.user.id, { disabled: true, revision: 0, confirmed: true }), {
-    status: 403
-  });
-  assert.throws(() => f.s.security.status(f.admin.id, f.admin.id, { disabled: true, revision: 0, confirmed: true }), {
-    status: 403
-  });
+    job = f.s.saveJob(a.user.id, { company: 'Retain', title: 'Intern' });
   const pending = f.s.authenticate({ username: 'alice', password });
-  f.s.security.status(f.admin.id, a.user.id, { disabled: true, revision: 0, confirmed: true });
+  f.s.db.prepare('UPDATE users SET disabled_at=1,auth_revision=auth_revision+1 WHERE id=?').run(a.user.id);
+  await assert.rejects(pending, { status: 401 });
   assert.equal(f.s.session(a.token), null);
-  assert.ok(f.s.session(b.token));
   assert.equal((await f.call('/api/jobs', { auth: a })).status, 401);
-  await assert.rejects(pending, { status: 401 });
-  assert.throws(() => f.s.security.status(f.admin.id, a.user.id, { disabled: false, revision: 0, confirmed: true }), {
-    status: 409
-  });
-  f.s.security.status(f.admin.id, a.user.id, { disabled: false, revision: 1, confirmed: true });
-  assert.equal(f.s.session(a.token), null);
-  assert.ok((await f.s.authenticate({ username: 'alice', password })).token);
+  await assert.rejects(f.s.authenticate({ username: 'alice', password }), { status: 401 });
+  assert.ok(f.s.session(b.token));
   assert.equal(f.s.job(a.user.id, job.id).title, 'Intern');
-  assert.equal(f.s.file(a.user.id, file.id).sha256, file.sha256);
-});
-test('disable then re-enable during derivation cannot mint a session from a stale login snapshot', async t => {
-  const f = await fixture(t),
-    a = await f.member('alice'),
-    pending = f.s.authenticate({ username: 'alice', password });
-  f.s.security.status(f.admin.id, a.user.id, { disabled: true, confirmed: true, revision: 0 });
-  f.s.security.status(f.admin.id, a.user.id, { disabled: false, confirmed: true, revision: 1 });
-  await assert.rejects(pending, { status: 401 });
-});
-test('admin endpoints enforce role/CSRF and never expose password/session/invite hashes', async t => {
-  const f = await fixture(t),
-    a = await f.member('alice');
-  for (const path of ['/api/admin/accounts', '/api/admin/invitations']) {
-    assert.equal((await f.call(path)).status, 401);
-    assert.equal((await f.call(path, { auth: a })).status, 403);
-    const response = await f.call(path, { auth: f.root });
-    assert.equal(response.status, 200);
-    assert.doesNotMatch(response.text, /password|salt|token_hash|csrf/);
+
+  const folder = resolve('output/test-runs', 'security-backup-' + randomUUID());
+  await mkdir(folder, { recursive: true });
+  await backupWorkspace(f.database, folder + '/backup');
+  await restoreWorkspace(folder + '/backup', folder + '/restored');
+  const restored = new WorkspaceStore(folder + '/restored/workspaces.sqlite');
+  try {
+    assert.equal(restored.session(b.token), null);
+    await assert.rejects(restored.authenticate({ username: 'alice', password }), { status: 401 });
+    assert.ok((await restored.authenticate({ username: 'bob', password })).token);
+  } finally {
+    restored.close();
   }
-  assert.equal(
-    (
-      await f.call('/api/admin/invitations', {
-        method: 'POST',
-        auth: f.root,
-        value: { username: 'newuser', confirmed: true, requestId: randomUUID() },
-        headers: { 'X-CQ-CSRF': 'wrong' }
-      })
-    ).status,
-    403
-  );
-  assert.equal(
-    (
-      await f.call('/api/admin/accounts/' + a.user.id + '/status', {
-        method: 'PUT',
-        auth: a,
-        value: { disabled: true, confirmed: true, revision: 0 }
-      })
-    ).status,
-    403
-  );
 });
 test('account-scoped limits survive restart and one account cannot exhaust another; forwarded IP cannot bypass real source budget', async t => {
   const f = await fixture(t);
@@ -301,38 +212,9 @@ test('owner matrix denies member/admin IDOR, file history, preview and resume mu
   assert.equal(accountSnapshot(f.s, a.user.id), before);
   assert.ok(!JSON.stringify(f.s.catalogue()).includes(marker));
 });
-test('backup restore revokes invitations and retains disabled state', async t => {
-  const f = await fixture(t),
-    a = await f.member('alice'),
-    invite = f.invite('pending');
-  f.s.security.status(f.admin.id, a.user.id, { disabled: true, revision: 0, confirmed: true });
-  const folder = resolve('output/test-runs', 'security-backup-' + randomUUID());
-  await mkdir(folder, { recursive: true });
-  await backupWorkspace(f.database, folder + '/backup');
-  await restoreWorkspace(folder + '/backup', folder + '/restored');
-  const restored = new WorkspaceStore(folder + '/restored/workspaces.sqlite');
-  try {
-    assert.throws(() => restored.security.invitation(invite.code, 'pending'), { status: 403 });
-    assert.equal(restored.session(a.token), null);
-    assert.ok(restored.security.users(f.admin.id).find(u => u.id === a.user.id).disabledAt);
-    assert.equal(restored.registrationOpen(), false);
-  } finally {
-    restored.close();
-  }
-});
-
-test('failed invitation transaction rolls back consumption and user; each expensive resource has independent quotas', async t => {
-  const f = await fixture(t),
-    i = f.invite('rollback');
-  f.s.db.exec(
-    "CREATE TRIGGER reject_security_event BEFORE INSERT ON security_events WHEN NEW.action='invite-redeemed' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END"
-  );
-  await assert.rejects(f.s.authenticate({ username: 'rollback', password, invitation: i.code }, true));
-  assert.equal(f.s.db.prepare("SELECT count(*) n FROM users WHERE username='rollback'").get().n, 0);
-  assert.equal(f.s.security.invitation(i.code, 'rollback').used_by, null);
-  f.s.db.exec('DROP TRIGGER reject_security_event');
-  assert.ok((await f.s.authenticate({ username: 'rollback', password, invitation: i.code }, true)).user.id);
-  for (const [kind, count] of Object.entries({ upload: 30, parse: 30, preview: 120, refresh: 20, admin: 30 })) {
+test('each expensive resource has an independent quota per account', async t => {
+  const f = await fixture(t);
+  for (const [kind, count] of Object.entries({ upload: 30, parse: 30, preview: 120, refresh: 20 })) {
     for (let n = 0; n < count; n++) f.s.security.resource('synthetic-a', kind);
     assert.throws(() => f.s.security.resource('synthetic-a', kind), { status: 429 });
     assert.doesNotThrow(() => f.s.security.resource('synthetic-b', kind));

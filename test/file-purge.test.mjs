@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { WorkspaceStore } from '../src/v2/store.mjs';
+import { addMember } from './helpers/accounts.mjs';
 
 const bytes = Buffer.from('%PDF-1.4\n synthetic file for purge checks'),
   password = 'Synthetic Purge Test Password 2026!';
 async function fixture(t) {
   const s = new WorkspaceStore(':memory:');
-  s.db.prepare("UPDATE settings SET value=1 WHERE name='registration_open'").run();
   t.after(() => s.close());
-  const a = await s.authenticate({ username: 'alice', password }, true),
-    b = await s.authenticate({ username: 'bob', password }, true);
+  const a = await addMember(s, 'alice', password),
+    b = await addMember(s, 'bob', password);
   return { s, a: a.user.id, b: b.user.id };
 }
 const confirm = f => ({ confirmed: true, name: f.name, sha256: f.sha256 });
