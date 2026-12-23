@@ -475,6 +475,25 @@ details[open] > summary {
   width: 100%;
   resize: vertical;
 }
+.list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+#list-sort-field:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 0 auto;
+  font-size: 14px;
+  white-space: nowrap;
+}
+#list-sort {
+  width: auto;
+  min-height: 40px;
+}
 .fill-jd {
   margin: 12px 0;
   padding: 16px 0;

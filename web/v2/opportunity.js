@@ -2,7 +2,7 @@ import { torontoDate } from '../../src/toronto-date.mjs';
 import { seasonForMonth } from '../../src/internship-options.mjs';
 import { startTerms } from '../../src/start-terms.mjs';
 import { publicationFacts, publicationLabel } from '../../src/publication-facts.mjs';
-import { deadlineExpired } from '../../src/deadlines.mjs';
+import { deadlineExpired, knownDeadlines, nextDeadline } from '../../src/deadlines.mjs';
 import { jobCategory } from '../../src/job-category.mjs';
 import { countryFilterFacts, remoteFacts, usRemoteEligibility, contentMemo } from '../../src/job-country.mjs';
 import { durationFacts, intervalMonths, weeksInMonths } from '../../src/duration-facts.mjs';
@@ -104,6 +104,10 @@ export function matchesOpportunity(job, filters = {}) {
     );
     // '2d' also admits date-only sources (Workday) whose Toronto date is today or yesterday.
     if (!(p.recent24h || (filters.publication === '2d' && p.recentDay))) return false;
+  }
+  if (filters.deadline === '7d') {
+    const next = nextDeadline(job, filters.now ?? Date.now());
+    if (next ? next.days > 7 : knownDeadlines(job).length || filters.unknown !== true) return false;
   }
   const query = String(filters.query || '')
     .trim()
@@ -331,6 +335,14 @@ export function mountFilters(container, onChange, { schoolOnly = false, country 
         ['', '所有发布时间'],
         ['24h', '最近 24 小时（精确时间）'],
         ['2d', '今天或昨天发布（含仅有日期的来源）']
+      ]
+    ],
+    [
+      'deadline',
+      '截止日期',
+      [
+        ['', '所有截止日期'],
+        ['7d', '7 天内截止']
       ]
     ],
     [
@@ -617,7 +629,8 @@ export function deadlineEntries(job, now = new Date()) {
       title: assumed ? '解析时间：' + value : ''
     });
   };
-  if (job.hasPublic) add('官网截止', job.deadline, job.deadline);
+  // A saved posting that left the public list still shows the deadline it was saved with.
+  if (job.hasPublic || (job.deadline && !schools.length)) add('官网截止', job.deadline, job.deadline);
   for (const source of schools)
     add(
       '学校截止' + (schools.length > 1 ? '（' + source.schoolId + '）' : ''),
