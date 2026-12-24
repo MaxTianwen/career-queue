@@ -53,7 +53,10 @@ export function matchViews({ changed }) {
       );
       for (const item of [...(match.matched || []), ...(match.gaps || [])]) {
         detail.append(
-          node('strong', `${item.name} · ${item.level > 0 ? (item.level < 1 ? '基础接触' : '有证据') : '未体现'}`)
+          node(
+            'strong',
+            `${item.name}${item.optional ? '（加分项）' : ''} · ${item.level > 0 ? (item.level < 1 ? '基础接触' : '有证据') : '未体现'}`
+          )
         );
         detail.append(node('p', item.evidence || '当前简历没有对应文字', 'quote'));
         for (const requirement of item.jdEvidence || []) detail.append(node('p', `JD：${requirement.quote}`, 'quote'));
