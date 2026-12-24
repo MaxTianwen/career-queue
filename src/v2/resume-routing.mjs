@@ -1,4 +1,5 @@
 import { sha256Json as hash } from '../hash.mjs';
+import { scoreFor } from './resume.mjs';
 const fail = (status, message) => {
   throw Object.assign(new Error(message), { status });
 };
@@ -181,6 +182,16 @@ export function cachedClassification(job) {
   }
   return result;
 }
+function parsedOnce(store, owner, fileId, cache) {
+  if (!cache.parsed.has(fileId)) {
+    let parsed = null;
+    try {
+      parsed = cache.legacy?.fileId === fileId ? cache.legacy : store.parsedResume(owner, fileId);
+    } catch {}
+    cache.parsed.set(fileId, parsed || null);
+  }
+  return cache.parsed.get(fileId);
+}
 export function resolveResume(store, owner, job, cache = {}) {
   if (cache.owner && cache.owner !== owner) fail(403, '评分缓存账户不匹配');
   cache.owner = owner;
@@ -195,6 +206,7 @@ export function resolveResume(store, owner, job, cache = {}) {
     )
     .filter(Boolean);
   const unique = [...new Set(overrides)];
+  cache.parsed ??= new Map();
   let fileId,
     mode,
     reason = '';
@@ -206,8 +218,25 @@ export function resolveResume(store, owner, job, cache = {}) {
     mode = 'manual';
   } else if (Object.keys(bindings).length) {
     mode = 'automatic';
-    if (classification.requiresChoice) reason = 'JD为混合或不足证据，请为本岗选择原件';
-    else {
+    if (!job.jd?.trim()) reason = '缺 JD，补上后才能评分';
+    else if (classification.requiresChoice) {
+      // Mixed or unclear duties: try every baseline and keep the better score.
+      mode = 'best';
+      const score = cache.score || scoreFor;
+      const tried = Object.values(bindings)
+        .filter(Boolean)
+        .flatMap(file => {
+          const resume = parsedOnce(store, owner, file.fileId, cache);
+          return resume ? [{ file, score: score(job, resume).score ?? -1 }] : [];
+        })
+        .sort((a, b) => b.score - a.score);
+      fileId = tried[0]?.file.fileId;
+      reason = !fileId
+        ? '请先在我的文件设置基准简历'
+        : tried.length > 1
+          ? `JD 方向不明确：两份基准简历都算过，取较高分（${tried[0].file.name}）`
+          : `JD 方向不明确：按已设置的基准简历评分（${tried[0].file.name}）`;
+    } else {
       fileId = bindings[classification.track]?.fileId;
       if (!fileId) reason = '尚未设置' + classification.track.toUpperCase() + '基准；不会借用另一方向';
     }
@@ -220,21 +249,15 @@ export function resolveResume(store, owner, job, cache = {}) {
       : '请在我的文件分别设置CS/Data基准，或为本岗选择原件';
   }
   let resume = null;
-  cache.parsed ??= new Map();
-  if (fileId)
-    try {
-      if (!cache.parsed.has(fileId))
-        cache.parsed.set(fileId, cache.legacy?.fileId === fileId ? cache.legacy : store.parsedResume(owner, fileId));
-      resume = cache.parsed.get(fileId);
-    } catch {
-      reason = '所选原件不可用，请重新指定';
-    }
+  if (fileId) resume = parsedOnce(store, owner, fileId, cache);
+  if (fileId && !resume) reason = '所选原件不可用，请重新指定';
   const selection = {
     classification,
     mode,
     track:
-      mode === 'manual'
-        ? Object.entries(bindings).find(([, f]) => f?.fileId === fileId)?.[0] || 'manual'
+      mode === 'manual' || mode === 'best'
+        ? Object.entries(bindings).find(([, f]) => f?.fileId === fileId)?.[0] ||
+          (mode === 'manual' ? 'manual' : classification.track)
         : classification.track,
     ready: !!resume,
     reason,

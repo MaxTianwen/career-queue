@@ -38,17 +38,21 @@ export class JobViews {
   }
   // Pass one cache object for all jobs of a request, so each resume is prepared only once.
   scored(owner, job, cache = {}) {
-    const { resume, selection } = this.store.resolveResume(owner, job, cache);
     cache.profiles ??= new Map();
-    if (resume && !cache.profiles.has(resume.fileId)) cache.profiles.set(resume.fileId, resumeProfile(resume));
+    cache.score ??= (job, resume) => {
+      if (resume && !cache.profiles.has(resume.fileId)) cache.profiles.set(resume.fileId, resumeProfile(resume));
+      return this.score(owner, job, resume, resume ? cache.profiles.get(resume.fileId) : undefined);
+    };
+    const { resume, selection } = this.store.resolveResume(owner, job, cache),
+      score = cache.score(job, resume);
     return {
       ...job,
       resumeSelection: selection,
       eligibilityExclusion: this.store.citizenExclusion(owner, job),
       match: {
-        ...this.score(owner, job, resume, resume ? cache.profiles.get(resume.fileId) : undefined),
+        ...score,
         selection,
-        ...(!resume ? { reason: selection.reason } : {})
+        ...(!resume && !score.missingJd ? { reason: selection.reason } : {})
       }
     };
   }

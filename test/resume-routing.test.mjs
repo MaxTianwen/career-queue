@@ -79,8 +79,18 @@ test('per-job score/context, missing templates, explicit override and unbinding 
     m = f.job(csJD + ' ' + dataJD),
     u = f.job('Python SQL, internship.');
   assert.equal(f.store.resolveResume(f.owner, c).resume.fileId, f.files.cs.id);
-  for (const j of [d, m, u]) assert.equal(f.store.resolveResume(f.owner, j).resume, null);
+  assert.equal(f.store.resolveResume(f.owner, d).resume, null);
+  // Mixed or unclear duties use whichever baseline exists, then the better of the two.
+  for (const j of [m, u]) assert.equal(f.store.resolveResume(f.owner, j).resume.fileId, f.files.cs.id);
   f.bind('data');
+  const unclear = f.store.resolveResume(f.owner, u);
+  assert.equal(unclear.resume.fileId, f.files.data.id);
+  assert.equal(unclear.selection.mode, 'best');
+  assert.equal(unclear.selection.track, 'data');
+  assert.match(unclear.selection.reason, /取较高分（data\.docx）/);
+  const noJd = f.store.resolveResume(f.owner, f.job(''));
+  assert.equal(noJd.resume, null);
+  assert.match(noJd.selection.reason, /缺 JD/);
   assert.equal(f.store.resolveResume(f.owner, d).resume.fileId, f.files.data.id);
   f.store.setResumeOverride(f.owner, c.id, f.input(f.files.data.id));
   const chosen = f.store.resolveResume(f.owner, c);

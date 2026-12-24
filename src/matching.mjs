@@ -1,18 +1,27 @@
 // Local keyword evidence coverage, not an ATS score or a hiring probability.
 // Read only the supported skill rows in knowledge-base section 5, never its search terms or prohibitions.
 import { excludeReturnArrangements, assessEligibility } from './eligibility.mjs';
+// Company values and "you will excel" are not the spreadsheet program.
+const EXCEL = new RegExp(
+  [
+    '\\b(?:Microsoft|MS)\\s+(?:Office\\s+)?(?:Excel|EXCEL|excel)\\b',
+    '(?<!\\b(?:Deliver|Engage|Innovate|Grow|Learn|Lead|Inspire|Achieve|Collaborate),?\\s+(?:and\\s+)?)\\b(?:Excel|EXCEL)\\b(?!\\s+(?:in|at|as)\\s+(?:an?|the|this|your|our|all|every)\\b)',
+    '\\bexcel(?=\\s*(?:[,/]|\\band\\b|\\bor\\b)\\s*(?:[Pp]ower|[Ww]ord|SQL|sql|VBA|vba|[Tt]ableau|[Aa]ccess|[Pp]ython|[Mm]acros)\\b)',
+    '(?<=\\b(?:SQL|sql|[Pp]ython|[Tt]ableau|[Pp]ower\\s?[Pp]oint|[Pp]ower\\s?BI|[Ww]ord)\\s*(?:[,/]|\\band\\b|\\bor\\b)\\s*)excel\\b'
+  ].join('|')
+);
 const skills = [
   ['Python', /\bpython\b/i],
   ['SQL', /\bsql\b/i],
   ['MySQL', /\bmysql\b/i],
   ['PostgreSQL', /\bpostgres(?:ql)?\b/i],
-  ['Excel', /\bexcel\b/i],
+  ['Excel', EXCEL],
   ['Tableau', /\btableau\b/i],
   ['Power BI', /\bpower\s*bi\b/i],
   ['pandas', /\bpandas\b/i],
   ['NumPy', /\bnumpy\b/i],
   ['C++', /\bc\+\+(?!\w)/i],
-  ['C', /\bc\b(?![+#])/i],
+  ['C', /(?<![.'’&°-]|\b(?:Series|Class|Level|Grade|Section|Schedule)\s)\bC\b(?![+#'’&]|-(?:level|suite)\b)/],
   ['JavaScript', /\bjavascript\b/i],
   ['Node.js', /\bnode(?:\.js|js)?\b/i],
   ['Express', /\bexpress(?:\.js|js)?\b/i],
@@ -54,15 +63,40 @@ const skills = [
   ['REST API', /\brest(?:ful)? api/i],
   ['LLM', /\bllms?\b|large language model/i],
   ['LangChain', /\blangchain\b/i],
-  ['RAG', /\brag\b|retrieval.augmented generation/i]
+  ['RAG', /\brag\b|retrieval.augmented generation/i],
+  ['Verilog', /\b(?:system)?verilog\b/i],
+  ['VHDL', /\bvhdl\b/i],
+  ['RTL 设计', /\brtl\b/i],
+  ['FPGA', /\bfpgas?\b/i],
+  ['UVM', /\buvm\b/i],
+  [
+    '模拟/混合信号电路',
+    /\banalog(?:\/| and | or |-)?\s*(?:mixed[- ]signal|circuits?|design|layout|ic\b)|\bmixed[- ]signal\b|\bcircuit (?:design|analysis|theory)\b/i
+  ],
+  ['电路仿真工具', /\b(?:h|p|lt)?spice\b|\bcadence\b|\bvirtuoso\b|\bsynopsys\b/i],
+  ['物理设计与时序', /\bphysical design\b|\bplace[- ]and[- ]route\b|\bstatic timing\b|\btiming closure\b/i],
+  ['信号完整性与射频', /\bsignal integrity\b|\brf (?:design|engineering|circuits?|systems?|test\w*)\b/i],
+  ['PCB 设计', /\bpcbs?\b|\baltium\b|\bschematic (?:design|capture)\b/i],
+  ['实验室仪器', /\boscilloscopes?\b|\blogic analy[sz]ers?\b|\bspectrum analy[sz]ers?\b/i],
+  ['RTOS', /\brtos\b/i],
+  ['MATLAB', /\bmatlab\b|\bsimulink\b/i],
+  ['CAD 制图', /\bautocad\b|\bsolidworks\b/i]
 ];
 const experiences = [
   ['数据分析', /data analy(?:sis|tics)|business analy(?:sis|tics)|数据分析|销售\/KPI 分析/i, /工作数据分析/],
   ['数据清洗与标准化', /data (?:cleaning|cleansing|preparation|quality)|数据标准化|清洗/i, /工作数据分析|工作技术/],
-  ['业务报表与看板', /dashboard|reporting|business intelligence|数据看板|报告/i, /工作数据分析|工作技术/],
+  [
+    '业务报表与看板',
+    /dashboard|(?<!communication,?\s)reporting(?!\s+(?:to|segments?|lines?|structure|manager|relationships?)\b|,?\s+(?:and|or)\s+(?:communication|presentation))|business intelligence|数据看板|报告/i,
+    /工作数据分析|工作技术/
+  ],
   ['市场与业务分析', /market research|competitive analysis|market analysis|市场研究|竞争对手分析/i, /工作数据分析/],
   ['跨团队协作', /cross.functional|stakeholder|collaborat|跨部门沟通/i, /工作数据分析|测试与协作/],
-  ['Web 应用项目', /web (?:application|development)|full.stack|back.end|front.end|web 项目|crud/i, /Web 项目/],
+  [
+    'Web 应用项目',
+    /web (?:application|development)|full.stack|(?:back|front).end(?!\s+(?:integration|design|rtl|asic|verification|module|physical))|web 项目|crud/i,
+    /Web 项目/
+  ],
   ['C/C++ 与面向对象项目', /object.oriented|\boop\b|\bstl\b|memory management|面向对象|资源管理/i, /C\/C\+\+/],
   ['测试与版本协作', /unit test|regression test|software test|version control|测试|\bgit\b/i, /测试与协作|当前 CMS/],
   ['机器学习研发', /machine learning|model training|deep learning|机器学习研发/i, /无已确认行/],
@@ -109,8 +143,109 @@ export function buildResumeProfile(text = '', source = {}) {
   };
 }
 
+const oneOf =
+  /\b(?:at least|minimum(?: of)?)\s+(?:one|1)\b|\bone,?\s+or\s+more\b|\b(?:one|any|either)\s+of\b|\beither\b/i;
+// Skills listed as alternatives ("Java, Python, or C++", "at least one of ..."): knowing one is enough.
+// Returns groups of skill names. A skill also asked for on its own somewhere else stays out of the groups.
+function alternativeGroups(sentences, rows) {
+  const alone = new Set();
+  let groups = [];
+  for (const sentence of sentences) {
+    const hits = rows
+      .flatMap(row => {
+        const global = new RegExp(row.pattern.source, row.pattern.flags.replace('g', '') + 'g');
+        return [...sentence.matchAll(global)].map(m => ({
+          name: row.name,
+          start: m.index,
+          end: m.index + m[0].length
+        }));
+      })
+      .sort((a, b) => a.start - b.start || b.end - a.end);
+    const trigger = sentence.match(oneOf);
+    let run = [],
+      isChoice = false,
+      triggerUsed = false;
+    const close = () => {
+      const names = [...new Set(run.map(hit => hit.name))];
+      if (isChoice && names.length > 1) groups.push(new Set(names));
+      else names.forEach(name => alone.add(name));
+      run = [];
+      isChoice = false;
+    };
+    for (const hit of hits) {
+      const gap = run.length ? sentence.slice(run.at(-1).end, Math.max(run.at(-1).end, hit.start)) : null;
+      // Only separators and other capitalised names (Rust, Kotlin) may stand between two items of one list;
+      // after "one of the following" also a short phrase of its own (", digital logic,").
+      const plain =
+        isChoice && triggerUsed && /\bof the following\b/i.test(sentence)
+          ? gap?.replace(/,\s*[a-z][\w-]*(?:\s+[\w-]+){0,2}\s*(?=,)/g, '')
+          : gap;
+      const listed = gap !== null && /^(?:[\s,;/()]|\b(?:and\/or|and|or)\b|\b[A-Z][\w+#.]*)*$/.test(plain);
+      const joinedByAnd = listed && /\band\b(?!\/)/.test(gap);
+      if (run.length && (!listed || (joinedByAnd && !(isChoice && triggerUsed)))) close();
+      if (!run.length && trigger && !triggerUsed && trigger.index < hit.start) isChoice = triggerUsed = true;
+      else if (run.length && /\bor\b/.test(gap)) isChoice = true;
+      run.push(hit);
+    }
+    // "Python, C# or similar": the named ones are examples.
+    if (
+      run.length &&
+      /^[\s,)]*(?:etc\b|or\s+(?:an?\s+)?(?:similar|other|another|equivalent|comparable)\b)/i.test(
+        sentence.slice(run.at(-1).end)
+      )
+    )
+      isChoice = true;
+    close();
+  }
+  // Lists that share a skill describe the same choice.
+  groups = groups.reduce((merged, group) => {
+    const same = merged.filter(other => [...group].some(name => other.has(name)));
+    return [
+      ...merged.filter(other => !same.includes(other)),
+      new Set([...same.flatMap(other => [...other]), ...group])
+    ];
+  }, []);
+  const level = name => rows.find(row => row.name === name).level;
+  return groups
+    .filter(group => ![...group].some(name => alone.has(name) && level(name) > 0))
+    .map(group => [...group].filter(name => !alone.has(name)))
+    .filter(names => names.length > 1)
+    .concat(
+      // The choice is already met by a skill counted on its own: options not known are no gap.
+      groups
+        .filter(group => [...group].some(name => alone.has(name) && level(name) > 0))
+        .map(group =>
+          Object.assign(
+            [...group].filter(name => !alone.has(name) && !level(name)),
+            { met: true }
+          )
+        )
+    );
+}
+// One row per requirement: a group of alternatives counts once, at its best level.
+function countedSkills(sentences, rows) {
+  const groups = alternativeGroups(sentences, rows),
+    grouped = new Set(groups.flat());
+  return [
+    ...rows.filter(row => !grouped.has(row.name)),
+    ...groups
+      .filter(names => !names.met)
+      .map(names => {
+        const members = rows.filter(row => names.includes(row.name)).sort((a, b) => b.level - a.level);
+        return {
+          ...members[0],
+          name: members.map(row => row.name).join(' / ') + '（会其一即可）',
+          pattern: new RegExp(members.map(row => `(?:${row.pattern.source})`).join('|'), 'i')
+        };
+      })
+  ];
+}
+// Nearly every posting mentions teamwork, so it does not count towards having enough to go on.
+const GENERIC = '跨团队协作',
+  ENOUGH = 2;
+
 export function matchJob(job, profile) {
-  if (!job.jd?.trim() || job.fullJd === false) return { score: null, reason: '待补完整 JD，暂不评分' };
+  if (!job.jd?.trim() || job.fullJd === false) return { score: null, missingJd: true, reason: '缺 JD，补上后才能评分' };
   if (!profile.available) return { score: null, reason: profile.reason || '知识库技能证据不可用，暂不评分' };
   const qualifications = job.jd.match(
     /^(?:[\s#*-]*)(?:qualifications|requirements|what you (?:bring|need)|who you are|about you|let['’]s talk about you)[!:\s]*$([\s\S]*)/im
@@ -118,7 +253,14 @@ export function matchJob(job, profile) {
   const comparedText = qualifications
     ? qualifications.split(/\n(?:what we offer|benefits|compensation|equity, diversity|equal opportunity)/i)[0]
     : job.jd;
-  const technical = profile.technical.filter(x => x.pattern.test(comparedText));
+  const quotes = comparedText
+    .split(/\n|(?<=[.!?])\s+/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  const technical = countedSkills(
+    comparedText.split(/\n|(?<=[.!?;])\s+(?=[A-Z•*-])/),
+    profile.technical.filter(x => x.pattern.test(comparedText))
+  );
   const experience = profile.experience.filter(x => x.pattern.test(comparedText));
   const parts = [
     { name: '技能覆盖', weight: 70, rows: technical },
@@ -132,10 +274,6 @@ export function matchJob(job, profile) {
   );
   // Explain the existing counted terms; qualification labels never change their weight.
   const requirements = assessEligibility(job, profile).requirements;
-  const quotes = comparedText
-    .split(/\n|(?<=[.!?])\s+/)
-    .map(s => s.trim())
-    .filter(Boolean);
   const evidence = [
     ...technical.map(item => ({ ...item, kind: 'skill' })),
     ...experience.map(item => ({ ...item, kind: 'experience' }))
@@ -166,7 +304,8 @@ export function matchJob(job, profile) {
     .map(l => l.trim().slice(0, 350));
   return {
     score,
-    version: '本地规则 v1',
+    limited: evidence.filter(x => x.name !== GENERIC).length < ENOUGH,
+    version: '本地规则 v2',
     evidenceCount: evidence.length,
     comparedSection: qualifications ? 'JD 资格要求段落' : 'JD 全文（未识别独立资格段落）',
     components: parts.map(p => ({

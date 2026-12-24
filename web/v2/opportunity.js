@@ -802,15 +802,16 @@ export function discoveryBadge(job, now = Date.now()) {
 export function displayScore(value) {
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : null;
 }
+// limited: too few requirements were recognised, so the number is shown muted and never as a high match.
 // needsResume: no usable resume was resolved, so the score can only appear after one is set in 我的文件.
-export function scoreRing(value, { reason = '', needsResume = false } = {}) {
+export function scoreRing(value, { reason = '', needsResume = false, missingJd = false, limited = false } = {}) {
   const score = displayScore(value),
     wrap = document.createElement('div'),
     ring = document.createElement('span'),
     label = document.createElement('span');
   wrap.className = 'match-score';
   ring.className = 'score-ring';
-  ring.dataset.level = score === null ? 'unknown' : score >= 75 ? 'high' : score >= 40 ? 'medium' : 'low';
+  ring.dataset.level = score === null || limited ? 'unknown' : score >= 75 ? 'high' : score >= 40 ? 'medium' : 'low';
   ring.style.setProperty('--score', score ?? 0);
   ring.textContent = score === null ? '—' : String(score);
   ring.setAttribute('role', 'img');
@@ -819,13 +820,17 @@ export function scoreRing(value, { reason = '', needsResume = false } = {}) {
     score === null
       ? needsResume
         ? '匹配分未知，需先在我的文件设置简历'
-        : '匹配分未知，暂不评分'
-      : `匹配分 ${score} / 100`
+        : missingJd
+          ? '匹配分未知，缺 JD'
+          : '匹配分未知，暂不评分'
+      : `匹配分 ${score} / 100` + (limited ? '，依据不足' : '')
   );
   label.className = 'score-label';
-  label.textContent = score === null ? (needsResume ? '需设置简历' : '暂不评分') : '匹配分';
+  label.textContent =
+    score === null ? (needsResume ? '需设置简历' : missingJd ? '缺 JD' : '暂不评分') : limited ? '依据不足' : '匹配分';
   label.setAttribute('aria-hidden', 'true');
   if (score === null && reason) wrap.title = reason;
+  else if (limited) wrap.title = 'JD 里只识别到很少的要求，分数仅供参考';
   wrap.append(ring, label);
   if (score === null && needsResume) {
     // The way to fix it sits on the card; app.js opens 我的文件 at the baseline setup.
