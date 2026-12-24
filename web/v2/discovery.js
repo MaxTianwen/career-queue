@@ -161,7 +161,7 @@ export function discoveryList({ detail, matchView, jobsChanged, loaded }) {
     const score = (listed || result).match?.score;
     $('#job-list-status').textContent =
       `已保存 ${result.company} · ${result.title} 和 JD` +
-      (Number.isFinite(score) ? `，匹配分 ${score}` : '') +
+      (Number.isFinite(score) ? `，匹配分 ${score}${(listed || result).match.limited ? '（依据不足）' : ''}` : '') +
       (listed || !job.hasPublic ? '。' : '。按 JD 内容，它不符合当前的资格或截止条件，已不在“全部”中。');
   }
   function showSourceNotice(sources) {

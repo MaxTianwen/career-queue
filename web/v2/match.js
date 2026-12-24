@@ -4,7 +4,9 @@ import { action, api, session } from './session.js';
 
 export const ringContext = match => ({
   reason: match?.reason || '',
-  needsResume: Boolean(match?.selection && !match.selection.ready)
+  needsResume: Boolean(match?.selection && !match.selection.ready && !match.missingJd),
+  missingJd: Boolean(match?.missingJd),
+  limited: Boolean(match?.limited)
 });
 // Match score, its evidence and the per-posting resume choice. changed() runs after a new choice is saved.
 export function matchViews({ changed }) {
@@ -19,7 +21,7 @@ export function matchViews({ changed }) {
           'p',
           s.classification.label +
             ' · ' +
-            (s.mode === 'manual' ? '单岗覆盖' : s.mode === 'legacy' ? '旧版单简历' : '按JD职责选择'),
+            ({ manual: '单岗覆盖', legacy: '旧版单简历', best: '取较高分' }[s.mode] || '按JD职责选择'),
           'resume-routing-summary'
         ),
         node('p', s.reason || s.classification.basis, 'muted')
@@ -33,6 +35,8 @@ export function matchViews({ changed }) {
       box.append(choose);
     }
 
+    if (match.limited)
+      box.append(node('p', '依据不足：JD 里只识别到很少的要求，这个分数仅供参考，排序时放在后面。', 'muted'));
     if (match.reason && match.reason !== match.selection?.reason) box.append(node('p', match.reason, 'muted'));
     if (match.source)
       box.append(
