@@ -78,3 +78,39 @@ test('too little to go on is marked and sorted after reliable scores; a missing 
     ['2', '1', '0']
   );
 });
+
+test('a plus counts half; the section it is in decides when the line does not say', () => {
+  const required = match('Python required.\nJava required.'),
+    plus = match('Python required.\nJava is a plus.');
+  assert.equal(required.score, 50);
+  assert.equal(plus.score, 67);
+  assert.equal(plus.gaps[0].optional, true);
+  assert.equal(plus.matched[0].optional, false);
+  for (const jd of [
+    'Requirements\nPython\nPreferred qualifications:\n- Java\n- AWS',
+    'We need Python. Preferred Qualifications: Familiarity with Java. Exposure to AWS.'
+  ])
+    assert.deepEqual(
+      match(jd).gaps.map(row => row.optional),
+      [true, true],
+      jd
+    );
+  // A later heading ends the optional section, and one firm mention outweighs an optional one.
+  assert.equal(match('Nice to have:\nPython\nResponsibilities:\nBuild Java services').gaps[0].optional, false);
+  assert.equal(match('Java is a plus.\nYou will write Java and Python.').gaps[0].optional, false);
+  assert.equal(match('Proficiency in C (preferred) or C++.').matched[0].optional, false);
+});
+
+test('things taught on the job and advertising are not requirements', () => {
+  for (const line of [
+    'Learn and build AWS cloud infrastructure on the job.',
+    'You may get an opportunity to learn about machine learning.',
+    "Whether you're optimizing machine learning models or building products, you will matter.",
+    'Do you want to experiment with machine learning and AWS?',
+    'Publish at top machine learning conferences.'
+  ])
+    assert.deepEqual(match('Python and SQL required.\n' + line).gaps, [], line);
+  // A page that runs its sections together keeps its tech stack.
+  const runTogether = 'Python, SQL, TypeScript and JUnit are our stack, ' + 'and we build things, '.repeat(15);
+  assert.equal(match(runTogether + 'learn AWS on the job').gaps.length, 3);
+});

@@ -100,7 +100,7 @@ const experiences = [
   ['C/C++ 与面向对象项目', /object.oriented|\boop\b|\bstl\b|memory management|面向对象|资源管理/i, /C\/C\+\+/],
   ['测试与版本协作', /unit test|regression test|software test|version control|测试|\bgit\b/i, /测试与协作|当前 CMS/],
   ['机器学习研发', /machine learning|model training|deep learning|机器学习研发/i, /无已确认行/],
-  ['云平台运维', /site reliability|production incident|on.call|cloud infrastructure/i, /无已确认行/]
+  ['云平台运维', /site reliability|production incident|cloud infrastructure/i, /无已确认行/]
 ];
 
 export function buildResumeProfile(text = '', source = {}) {
@@ -143,6 +143,37 @@ export function buildResumeProfile(text = '', source = {}) {
   };
 }
 
+const OPTIONAL_HEADING =
+  /^[\s#*•-]*(?:preferred|desired|bonus|nice[- ]to[- ]haves?|additional (?:skills|qualifications))\b[^.:]{0,45}(?::|$)/i;
+const HEADING =
+  /^[\s#*]*(?=[A-Z])(?=.*(?:responsibilit|qualification|requirement|skill|experience|what |who |about|benefit|compensation|offer|why |how |education|details|salary|program|stack|duties|perks|equal|job type))[^.!?;:]{3,60}(?::|$)/i;
+const optional =
+  /\b(?:preferred|desirable|nice[- ]to[- ]have|a (?:big |huge |strong )?plus|bonus|(?:an?|strong|definite|valuable) asset|not (?:strictly )?(?:required|mandatory|necessary))\b/i;
+// What the intern will learn there, and advertising, ask for nothing.
+const notAsked =
+  /\b(?:opportunity to learn|(?:begin|start) learning|you(?:['’]ll| will) learn|learn\b.*\bon the job|whether you(?:['’]re| are)|a (?:global |world )?leader in|top\b.*\bconferences?)\b|\?$/i;
+const OPTIONAL_WEIGHT = 0.5,
+  LONGEST_SENTENCE = 300;
+// The sentences that ask for something, each with its weight: 1, or less when it is only a plus.
+function askedSentences(text) {
+  let section = 1;
+  return text
+    .split(
+      /\n|(?<=[.!?;])\s+(?=[A-Z•*-])|\s+(?=(?:Preferred|Desired|Bonus|Minimum|Required|Basic) (?:Qualifications?|Skills|Experience|Requirements)\b)/
+    )
+    .map(part => part.trim())
+    .filter(Boolean)
+    .flatMap(part => {
+      if (OPTIONAL_HEADING.test(part)) section = OPTIONAL_WEIGHT;
+      else if (HEADING.test(part)) section = 1;
+      // Some pages run whole sections together; one phrase must not decide for all of it.
+      if (part.length > LONGEST_SENTENCE) return [{ text: part, weight: section }];
+      if (notAsked.test(part)) return [];
+      // "C (preferred) or C++" still requires one of them.
+      const extra = optional.test(part.replace(/\((?:strongly )?preferred\)(?=\s+or\b)/i, ''));
+      return [{ text: part, weight: extra ? OPTIONAL_WEIGHT : section }];
+    });
+}
 const oneOf =
   /\b(?:at least|minimum(?: of)?)\s+(?:one|1)\b|\bone,?\s+or\s+more\b|\b(?:one|any|either)\s+of\b|\beither\b/i;
 // Skills listed as alternatives ("Java, Python, or C++", "at least one of ..."): knowing one is enough.
@@ -257,11 +288,17 @@ export function matchJob(job, profile) {
     .split(/\n|(?<=[.!?])\s+/)
     .map(s => s.trim())
     .filter(Boolean);
+  const asked = askedSentences(comparedText),
+    mentioned = row => asked.some(sentence => row.pattern.test(sentence.text)),
+    weighted = row => ({
+      ...row,
+      weight: Math.max(...asked.filter(sentence => row.pattern.test(sentence.text)).map(sentence => sentence.weight))
+    });
   const technical = countedSkills(
-    comparedText.split(/\n|(?<=[.!?;])\s+(?=[A-Z•*-])/),
-    profile.technical.filter(x => x.pattern.test(comparedText))
-  );
-  const experience = profile.experience.filter(x => x.pattern.test(comparedText));
+    asked.map(sentence => sentence.text),
+    profile.technical.filter(mentioned)
+  ).map(weighted);
+  const experience = profile.experience.filter(mentioned).map(weighted);
   const parts = [
     { name: '技能覆盖', weight: 70, rows: technical },
     { name: '经历主题覆盖', weight: 30, rows: experience }
@@ -269,17 +306,24 @@ export function matchJob(job, profile) {
   if (!parts.length) return { score: null, reason: '未识别到可计分要求，请阅读 JD 核实' };
   const weight = parts.reduce((n, p) => n + p.weight, 0);
   const score = Math.round(
-    (parts.reduce((n, p) => n + (p.weight * p.rows.reduce((sum, r) => sum + r.level, 0)) / p.rows.length, 0) / weight) *
+    (parts.reduce(
+      (n, p) =>
+        n +
+        (p.weight * p.rows.reduce((sum, r) => sum + r.level * r.weight, 0)) /
+          p.rows.reduce((sum, r) => sum + r.weight, 0),
+      0
+    ) /
+      weight) *
       100
   );
-  // Explain the existing counted terms; qualification labels never change their weight.
   const requirements = assessEligibility(job, profile).requirements;
   const evidence = [
     ...technical.map(item => ({ ...item, kind: 'skill' })),
     ...experience.map(item => ({ ...item, kind: 'experience' }))
-  ].map(({ name, level, evidence, unverified, kind, pattern }) => ({
+  ].map(({ name, level, weight, evidence, unverified, kind, pattern }) => ({
     name,
     level,
+    optional: weight < 1,
     evidence: evidence || null,
     unverified: Boolean(unverified),
     kind,
@@ -305,7 +349,7 @@ export function matchJob(job, profile) {
   return {
     score,
     limited: evidence.filter(x => x.name !== GENERIC).length < ENOUGH,
-    version: '本地规则 v2',
+    version: '本地规则 v3',
     evidenceCount: evidence.length,
     comparedSection: qualifications ? 'JD 资格要求段落' : 'JD 全文（未识别独立资格段落）',
     components: parts.map(p => ({
@@ -318,7 +362,7 @@ export function matchJob(job, profile) {
     gaps: evidence.filter(x => x.level === 0),
     checks,
     note: profile.fromResume
-      ? '按当前简历中提及的技能与经历主题计算 JD 覆盖度；明确基础接触计半项。引用简历原文，不代表事实核验、熟练度或 ATS / 录取概率；未全面区分必需、加分和任选条件。'
+      ? '按当前简历中提及的技能与经历主题计算 JD 覆盖度；明确基础接触计半项。引用简历原文，不代表事实核验、熟练度或 ATS / 录取概率；识别出的加分项按一半计算。'
       : '按 JD 提及的技能与经历主题计算覆盖度；基础接触计半项，仅简历列出计待核实。未全面区分必需/加分/任选条件；不表示熟练度、专业年限或录取概率。'
   };
 }

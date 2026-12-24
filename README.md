@@ -49,7 +49,7 @@ Resume text extraction, file preview and the full integration tests need Python.
 - Records can be corrected or withdrawn if marked by mistake; earlier values stay in the change history.
 
 **Baseline resume and files**
-- The baseline resume is only used for scoring: upload it under My Files, choose "设为基准简历" (set as baseline), check the extracted text, then enable it as the CS or Data baseline. Each posting is scored against the baseline that matches its duties; when the duties are mixed or unclear, both baselines are scored and the higher one is shown. Scores based on very few recognised requirements are marked 依据不足 (not enough to go on).
+- The baseline resume is only used for scoring: upload it under My Files, choose "设为基准简历" (set as baseline), check the extracted text, then enable it as the CS or Data baseline. Each posting is scored against the baseline that matches its duties; when the duties are mixed or unclear, both baselines are scored and the higher one is shown. Requirements the posting calls preferred or a plus count half. Scores based on very few recognised requirements are marked 依据不足 (not enough to go on).
 - Deleted files go to a trash bin where they can be restored or permanently deleted. Files still referenced by history cannot be permanently deleted, so that history stays readable.
 - Each account holds up to 20 files and 20 MB in total, trash included.
 

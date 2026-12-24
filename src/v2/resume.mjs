@@ -66,7 +66,7 @@ export function scoreFor(job, resume, profile = resumeProfile(resume)) {
           fileSha: resume.fileSha,
           textHash: resume.textHash,
           jdHash: digest(job.jd || ''),
-          algorithm: '本地规则 v2'
+          algorithm: '本地规则 v3'
         }
       : null
   };
