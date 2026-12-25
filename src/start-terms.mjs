@@ -1,4 +1,4 @@
-import { seasonForMonth } from './internship-options.mjs';
+import { monthNumber, seasonForMonth } from './internship-options.mjs';
 import { durationFacts, verifiedSchoolDisplay } from './duration-facts.mjs';
 const unique = pairs => [...new Map(pairs.map(p => [p.season + ':' + p.year, p])).values()];
 const excluded =
@@ -54,11 +54,7 @@ export function startTerms(job = {}) {
       /\b(?:internship\s+)?start(?: date|s|ing)?\s*(?::|in|on)?\s*(?:([A-Za-z]+)\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?)?(20\d{2})(?:-(\d{2})(?:-\d{2})?)?/i
     );
     if (start) {
-      const month = start[1]
-        ? 'january february march april may june july august september october november december'
-            .split(' ')
-            .indexOf(start[1].toLowerCase()) + 1
-        : Number(start[3]);
+      const month = start[1] ? monthNumber(start[1]) : Number(start[3]);
       pairs.push({ season: seasonForMonth(month), year: start[2] });
       continue;
     }

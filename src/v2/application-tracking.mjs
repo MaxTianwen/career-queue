@@ -3,6 +3,7 @@ import { sha256Json as hash } from '../hash.mjs';
 import { randomUUID } from 'node:crypto';
 import { durationFacts } from '../duration-facts.mjs';
 import { startTerms } from '../start-terms.mjs';
+import { transaction } from './transaction.mjs';
 
 const fail = (status, message) => {
   throw Object.assign(new Error(message), { status });
@@ -181,8 +182,7 @@ export class ApplicationTracking {
     if (next.due && !(validDay(next.due.slice(0, 10)) && /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/.test(next.due)))
       fail(400, '截止时间格式应为 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM');
     const fingerprint = hash({ jobId, ...next, revision: input.revision });
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    transaction(this.db, () => {
       if (!this.retried('application_tracking_changes', owner, requestId, fingerprint)) {
         this.captureFacts(owner, jobId);
         const record = this.row(owner, jobId);
@@ -209,11 +209,7 @@ export class ApplicationTracking {
           )
           .run(revision, next.nextStep, next.due, next.contact, next.notes, this.store.now(), owner, jobId);
       }
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
   addEvent(owner, jobId, input, { textField, requestIdentifier }) {
     this.submitted(owner, jobId);
@@ -230,19 +226,14 @@ export class ApplicationTracking {
     if (!validDay(date) || date > today(this.store.now(), input.timezoneOffset))
       fail(400, '请填写这一阶段实际发生的日期，不能是未来日期');
     const fingerprint = hash({ jobId, stage: input.stage, date, note });
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    transaction(this.db, () => {
       if (!this.retried('application_stage_events', owner, requestId, fingerprint)) {
         this.captureFacts(owner, jobId);
         this.db
           .prepare('INSERT INTO application_stage_events VALUES (?,?,?,?,?,?,?,NULL,NULL,?,?)')
           .run(randomUUID(), owner, jobId, input.stage, date, note, this.store.now(), requestId, fingerprint);
       }
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
   // Mistaken entries are voided, never deleted, so the timeline keeps what was recorded.
   voidEvent(owner, jobId, eventId, input, { textField }) {

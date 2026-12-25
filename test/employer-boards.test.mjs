@@ -1,12 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  boardFromUrl,
-  boardRegistry,
-  canadaFacet,
-  readWorkdayBoard,
-  readEmployerBoards
-} from '../src/employer-boards.mjs';
+import { boardFromUrl, boardRegistry, readEmployerBoards } from '../src/employer-boards.mjs';
+import { canadaFacet, readWorkdayBoard } from '../src/workday-board.mjs';
 import { fetchCatalogue } from '../src/v2/catalogue.mjs';
 
 const now = Date.parse('2026-10-22T12:00:00Z');

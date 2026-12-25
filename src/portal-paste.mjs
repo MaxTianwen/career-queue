@@ -1,4 +1,4 @@
-const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+import { monthNumber } from './internship-options.mjs';
 const clean = value =>
   String(value || '')
     .replace(/\*\*|__/g, '')
@@ -21,7 +21,7 @@ export function schoolDeadline(value) {
   )
     return { deadline: text, deadlineText: text };
   const m = text.match(/^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(20\d{2})(?:\s+(\d{1,2}):(\d{2})\s*(AM|PM))?$/i);
-  const month = m && months.indexOf(m[1].slice(0, 3).toLowerCase()) + 1;
+  const month = m && monthNumber(m[1]);
   const date = m && `${m[3]}-${String(month).padStart(2, '0')}-${m[2].padStart(2, '0')}`;
   if (!month || !dateValid(date)) throw new Error('无法识别学校截止时间，请保留原文核对或填写 YYYY-MM-DD');
   if (!m[4]) return { deadline: date, deadlineText: text };

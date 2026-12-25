@@ -94,6 +94,6 @@ test('fallback is bounded to Veeva 404 and rejects redirection, oversized pages 
         ? new Response('{}', { status: 404 })
         : new Response('', { status: 302, headers: { Location: 'https://example.com' } })
     ),
-    /读取失败/
+    /HTTP 302/
   );
 });

@@ -1,4 +1,5 @@
 // Public, read-only Job Board API. No arbitrary-URL fetches or application endpoints.
+import { postingText } from './page-reader.mjs';
 import { postingMetadata } from './posting-metadata.mjs';
 export async function fetchGreenhouse(url, company, fetchImpl = fetch) {
   const parsed = new URL(url);
@@ -23,22 +24,7 @@ export async function fetchGreenhouse(url, company, fetchImpl = fetch) {
   const source = await response.json();
   if (!source.title || !source.content || String(source.id) !== postId)
     throw new Error('Greenhouse 未返回完整岗位内容');
-  const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—' };
-  const decode = text =>
-    text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, key) => {
-      if (!key.startsWith('#')) return named[key.toLowerCase()] ?? all;
-      const code = key[1].toLowerCase() === 'x' ? parseInt(key.slice(2), 16) : Number(key.slice(1));
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
-    });
-  const html = decode(source.content);
-  const jd = decode(
-    html
-      .replace(/<li\b[^>]*>/gi, '\n• ')
-      .replace(/<br\s*\/?>|<\/(p|h[1-6]|li|div)>/gi, '\n')
-      .replace(/<[^>]*>/g, '')
-  )
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  const jd = postingText(source.content);
   const terms = [...source.title.matchAll(/\b(Summer|Fall|Winter|Spring)\s+(20\d{2})\b/gi)].map(
     m => `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2]}`
   );

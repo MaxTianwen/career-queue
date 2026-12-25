@@ -1,5 +1,4 @@
 import { placementOptions, placementTermText } from './placement-options.mjs';
-import { createHash } from 'node:crypto';
 import { canonicalUrl } from './canonical-url.mjs';
 import { schoolDeadline } from './portal-paste.mjs';
 
@@ -17,22 +16,6 @@ const field = (value, max = 300) => {
   return value.trim();
 };
 const safeLink = value => (value ? canonicalUrl(value) : '');
-export const portalRevision = record =>
-  createHash('sha256')
-    .update(
-      JSON.stringify({
-        key: record.key,
-        portal: record.portal,
-        history: record.portalHistory,
-        status: record.status,
-        applicationDate: record.applicationDate,
-        materials: record.materials,
-        materialVersion: record.materialVersion,
-        externalSubmission: record.externalSubmission
-      })
-    )
-    .digest('hex');
-
 export function normalizePortalRow(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('学校岗位字段无效');
   const row = Object.fromEntries(
@@ -47,11 +30,6 @@ export function normalizePortalRow(input) {
     if (input[key]) row[key] = field(input[key], key === 'jd' ? 60000 : 2000);
   if (!row.id || !row.company || !row.title) throw new Error('需要学校职位 ID、公司和标题');
   return row;
-}
-
-export function externalSubmitted(record) {
-  // A closed application without a submission date is not proof of submission.
-  return Boolean(record.applicationDate && ['已投递', '面试中', '已结束'].includes(record.status));
 }
 
 function evidence(row, job) {
@@ -105,7 +83,6 @@ export function previewPortal(rows, records) {
       const row = normalizePortalRow(input);
       if (ids.has(row.id)) throw new Error('本批学校职位 ID 重复，请保留一条后预览');
       ids.add(row.id);
-      const linked = records.filter(j => j.portal?.id === row.id);
       const candidates = records
         .map(j => {
           const match = evidence(row, j);
@@ -117,28 +94,15 @@ export function previewPortal(rows, records) {
             location: j.location,
             term: j.term,
             termLabel: placementTermText(j),
-            status: j.status,
-            externalSubmitted: externalSubmitted(j),
             linkedId: j.portal?.id || null,
-            revision: portalRevision(j),
             ...match
           };
         })
         .filter(c => c.reasons.length);
-      const strong = candidates.filter(c => c.strong && (!c.linkedId || c.linkedId === row.id));
-      const category = linked.length
-        ? 'linked'
-        : strong.length === 1
-          ? 'exact'
-          : candidates.length
-            ? 'possible'
-            : 'unmatched';
       return {
         index,
         row,
-        category,
         candidates,
-        suggestedKey: linked.length === 1 ? linked[0].key : category === 'exact' ? strong[0].key : null,
         relatedSchoolIds: rows
           .filter(
             other =>
@@ -148,18 +112,10 @@ export function previewPortal(rows, records) {
               norm(other?.company) === norm(row.company) &&
               norm(other?.term) === norm(row.term)
           )
-          .map(other => other.id),
-        missing: ['url', 'location', 'term', 'externalUrl', 'requisitionId', 'deadline'].filter(k => !row[k])
+          .map(other => other.id)
       };
     } catch (e) {
       return { index, category: 'invalid', error: e.message, candidates: [] };
     }
   });
-}
-
-// Discovery suggestions are read-only; they never become an application match.
-function history(record, action, now) {
-  const events = record.portalHistory || [];
-  if (events.length >= 30) throw new Error('关联历史已达本版上限，请保留记录并联系维护，不自动删除历史');
-  return [...events, { action, at: now.toISOString(), portal: structuredClone(record.portal || null) }];
 }

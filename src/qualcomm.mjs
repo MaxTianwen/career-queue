@@ -1,4 +1,4 @@
-import { postingText, readPublicJson } from './discovery-sources.mjs';
+import { postingText, readPublicJson } from './page-reader.mjs';
 
 const origin = 'https://careers.qualcomm.com';
 export const qualcommSearchUrl = (query, start = 0) =>

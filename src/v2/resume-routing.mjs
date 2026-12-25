@@ -1,5 +1,6 @@
 import { sha256Json as hash } from '../hash.mjs';
 import { scoreFor } from './resume.mjs';
+import { transaction } from './transaction.mjs';
 const fail = (status, message) => {
   throw Object.assign(new Error(message), { status });
 };
@@ -135,8 +136,7 @@ export function setBaseline(store, owner, track, input) {
 // Clears every CS/Data baseline and per-job choice that points at one file, so it can be deleted.
 export function unbindFile(store, owner, fileId) {
   store.file(owner, fileId);
-  store.db.exec('BEGIN IMMEDIATE');
-  try {
+  return transaction(store.db, () => {
     const tracks = store.db
       .prepare('SELECT track FROM resume_track_baselines WHERE user_id=? AND file_id=? ORDER BY track')
       .all(owner, fileId)
@@ -145,12 +145,8 @@ export function unbindFile(store, owner, fileId) {
     const jobs = store.db
       .prepare('DELETE FROM job_resume_overrides WHERE user_id=? AND file_id=?')
       .run(owner, fileId).changes;
-    store.db.exec('COMMIT');
     return { tracks, jobs };
-  } catch (error) {
-    store.db.exec('ROLLBACK');
-    throw error;
-  }
+  });
 }
 export function setOverride(store, owner, id, input) {
   store.job(owner, id);

@@ -1,3 +1,4 @@
+import { monthNumber } from './internship-options.mjs';
 import { torontoDate } from './toronto-date.mjs';
 const validDate = value =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -71,11 +72,7 @@ export function extractDeadline(job) {
         /^(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(\d{1,2})(?:st|nd|rd|th)?[,]?\s+(20\d{2})\b/i
       );
       if (m) {
-        const month =
-          ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(
-            m[1].slice(0, 3).toLowerCase()
-          ) + 1;
-        date = `${m[3]}-${String(month).padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+        date = `${m[3]}-${String(monthNumber(m[1])).padStart(2, '0')}-${m[2].padStart(2, '0')}`;
       }
     }
     if (date && validDate(date)) {

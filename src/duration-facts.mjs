@@ -1,4 +1,4 @@
-import { internshipOptions } from './internship-options.mjs';
+import { internshipOptions, MONTH_NAMES, monthNumber } from './internship-options.mjs';
 const STANDARD = [4, 8, 12, 16];
 const clean = s =>
   String(s || '')
@@ -212,12 +212,10 @@ function readSpelledOut(jd, found) {
   }
 }
 
-const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December',
-  MONTH_LIST = MONTHS.toLowerCase().split('|');
 const two = n => String(n).padStart(2, '0');
-const month = (year, name) => `${year}-${two(MONTH_LIST.indexOf(name.toLowerCase()) + 1)}`;
+const month = (year, name) => `${year}-${two(monthNumber(name))}`;
 const day = (year, name, date) => `${month(year, name)}-${two(date)}`;
-const prose = source => new RegExp(source.replaceAll('MONTH', `(${MONTHS})`), 'gi');
+const prose = source => new RegExp(source.replaceAll('MONTH', `(${MONTH_NAMES})`), 'gi');
 // Employer wordings that give a start and an end: [pattern, match => [start, end]].
 const CALENDAR = [
   [

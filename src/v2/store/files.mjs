@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { sha256 as hash } from '../../hash.mjs';
 import { resolveResume, routingBindings, setBaseline, setOverride, unbindFile } from '../resume-routing.mjs';
 import { FILE_BYTES, fail, textField } from './shared.mjs';
+import { transaction } from '../transaction.mjs';
 
 export class FileStore {
   files(owner, { includeDeleted = false } = {}) {
@@ -155,8 +156,7 @@ export class FileStore {
     }
   }
   trashFile(owner, id, input) {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    return transaction(this.db, () => {
       const file = this.file(owner, id, { includeDeleted: true });
       if (input.confirmed !== true || input.name !== file.name || input.sha256 !== file.sha256)
         fail(409, '请核对文件名和类型后确认删除');
@@ -167,17 +167,12 @@ export class FileStore {
         this.db.prepare('INSERT INTO file_trash VALUES (?,?,?)').run(id, owner, this.now());
         this.db.prepare('DELETE FROM pdf_reviews WHERE user_id=? AND file_id=?').run(owner, id);
       }
-      this.db.exec('COMMIT');
       return { id, deleted: true };
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
   // Permanent delete: only from the trash, after the name and hash are confirmed again.
   purgeFile(owner, id, input) {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    return transaction(this.db, () => {
       const file = this.file(owner, id, { includeDeleted: true });
       if (input.confirmed !== true || input.name !== file.name || input.sha256 !== file.sha256)
         fail(409, '请核对文件名后确认彻底删除');
@@ -188,12 +183,8 @@ export class FileStore {
       for (const table of ['resume_text', 'pdf_reviews', 'file_kinds', 'file_trash'])
         this.db.prepare(`DELETE FROM ${table} WHERE user_id=? AND file_id=?`).run(owner, id);
       this.db.prepare('DELETE FROM files WHERE user_id=? AND id=?').run(owner, id);
-      this.db.exec('COMMIT');
       return { id, purged: true };
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
   restoreFile(owner, id) {
     this.file(owner, id, { includeDeleted: true });
@@ -216,17 +207,16 @@ export class FileStore {
     if (total.size + bytes.length > 20 * 1024 * 1024 || total.n >= 20)
       fail(409, '本机预览每人最多 20 个文件、合计 20MB');
     const id = randomUUID();
-    this.db.exec('SAVEPOINT file_upload');
-    try {
-      this.db
-        .prepare('INSERT INTO files VALUES (?,?,?,?,?,?,?,?)')
-        .run(id, owner, name, format, bytes.length, hash(bytes), this.now(), bytes);
-      if (kind !== 'unknown') this.db.prepare('INSERT INTO file_kinds VALUES(?,?,?)').run(id, owner, kind);
-      this.db.exec('RELEASE file_upload');
-    } catch (error) {
-      this.db.exec('ROLLBACK TO file_upload; RELEASE file_upload');
-      throw error;
-    }
+    transaction(
+      this.db,
+      () => {
+        this.db
+          .prepare('INSERT INTO files VALUES (?,?,?,?,?,?,?,?)')
+          .run(id, owner, name, format, bytes.length, hash(bytes), this.now(), bytes);
+        if (kind !== 'unknown') this.db.prepare('INSERT INTO file_kinds VALUES(?,?,?)').run(id, owner, kind);
+      },
+      'file_upload'
+    );
     return this.files(owner).find(file => file.id === id);
   }
   file(owner, id, { includeDeleted = false } = {}) {

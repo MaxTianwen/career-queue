@@ -1,7 +1,8 @@
 import { readAmazonBoard } from './amazon.mjs';
 import { readQualcommBoard } from './qualcomm.mjs';
-import { readGenesysBoard } from './genesys-board.mjs';
 import { readCelesticaBoard } from './celestica.mjs';
+import { readWorkdayBoard } from './workday-board.mjs';
+import { jobPostings, postingText, readPage, readPublicJson } from './page-reader.mjs';
 
 // Fixed public employer boards, not a global ATS search or an arbitrary URL reader.
 export const EMPLOYER_SOURCES = [
@@ -33,7 +34,10 @@ export const EMPLOYER_SOURCES = [
     id: 'genesys',
     name: 'Genesys',
     type: 'workday',
-    board: 'Genesys',
+    board: 'genesys/Genesys',
+    tenant: 'genesys',
+    site: 'Genesys',
+    base: 'https://genesys.wd1.myworkdayjobs.com/en-US/Genesys',
     url: 'https://genesys.wd1.myworkdayjobs.com/en-US/Genesys'
   },
   {
@@ -45,36 +49,6 @@ export const EMPLOYER_SOURCES = [
   },
   { id: 'veeva', name: 'Veeva Systems', type: 'lever', board: 'veeva', url: 'https://jobs.lever.co/veeva' }
 ];
-
-export async function readPublicJson(url, fetchImpl) {
-  const response = await fetchImpl(url, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(15000),
-    headers: { Accept: 'application/json', 'User-Agent': 'CareerQueue/1.2.1' }
-  });
-  if (!response.ok) throw new Error(`来源返回 HTTP ${response.status}`);
-  const text = await response.text();
-  if (text.length > 25_000_000) throw new Error('来源响应超过大小限制');
-  return JSON.parse(text);
-}
-
-export function postingText(value) {
-  const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—' };
-  const decode = text =>
-    text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, key) => {
-      if (!key.startsWith('#')) return named[key.toLowerCase()] ?? all;
-      const code = key[1].toLowerCase() === 'x' ? parseInt(key.slice(2), 16) : Number(key.slice(1));
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
-    });
-  return decode(
-    decode(String(value || ''))
-      .replace(/<li\b[^>]*>/gi, '\n• ')
-      .replace(/<br\s*\/?>|<\/(p|li|h[1-6]|div)>/gi, '\n')
-      .replace(/<[^>]*>/g, '')
-  )
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
 
 export function boardPosting(source, j, api) {
   if (!j || typeof j !== 'object') throw new Error('条目格式无效');
@@ -213,8 +187,7 @@ export async function readEmployerBoard(source, fetchImpl = fetch) {
     return readAmazonBoard(source, fetchImpl);
   if (source.id === 'celestica' && source.type === 'celestica' && source.board === 'students')
     return readCelesticaBoard(source, fetchImpl);
-  if (source.id === 'genesys' && source.type === 'workday' && source.board === 'Genesys')
-    return readGenesysBoard(source, fetchImpl);
+  if (source.type === 'workday') return readWorkdayBoard(source, fetchImpl);
   if (
     !/^[a-z0-9_-]+$/i.test(source.board) ||
     !['greenhouse', 'ashby', 'lever', 'pinpoint'].includes(source.type) ||
@@ -325,33 +298,7 @@ function pinpointWorkMode(jd, mode = 'unknown', location = '') {
 export async function fetchPinpoint(candidate, fetchImpl = fetch) {
   const url = pinpointUrl(candidate.url);
   if (!url) throw new Error('不支持的 Pinpoint 职位地址');
-  const response = await fetchImpl(url, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(15000),
-    headers: { Accept: 'text/html' }
-  });
-  if (!response.ok) throw new Error(`Pinpoint HTTP ${response.status}`);
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.length;
-    if (size > 2_000_000) throw new Error('Pinpoint 页面过大');
-    chunks.push(chunk);
-  }
-  const html = Buffer.concat(chunks).toString('utf8'),
-    posts = [];
-  const collect = x => {
-    if (Array.isArray(x)) x.forEach(collect);
-    else if (x && typeof x === 'object') {
-      if ([x['@type']].flat().includes('JobPosting')) posts.push(x);
-      if (x['@graph']) collect(x['@graph']);
-    }
-  };
-  for (const m of html.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-    try {
-      collect(JSON.parse(m[1]));
-    } catch {}
-  }
+  const posts = jobPostings(await readPage(url, fetchImpl, { label: 'Pinpoint' }));
   const matches = [
     ...new Map(
       posts

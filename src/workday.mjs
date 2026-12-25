@@ -1,4 +1,5 @@
 import { validPublicationDate } from './job-facts.mjs';
+import { jobPostings, readPage } from './page-reader.mjs';
 
 // Public JobPosting JSON-LD only: no login, private API or application endpoint.
 export function workdayUrl(value) {
@@ -46,23 +47,7 @@ const plain = value =>
 
 export function parseWorkday(html, candidate) {
   const { url, slug } = workdayUrl(candidate.url);
-  const posts = [];
-  const collect = value => {
-    if (Array.isArray(value)) value.forEach(collect);
-    else if (value && typeof value === 'object') {
-      if ([value['@type']].flat().includes('JobPosting')) posts.push(value);
-      if (Array.isArray(value['@graph'])) value['@graph'].forEach(collect);
-    }
-  };
-  for (const match of html.matchAll(
-    /<script\b[^>]*\btype\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
-  )) {
-    try {
-      collect(JSON.parse(match[1]));
-    } catch {
-      /* Malformed metadata is not a job. */
-    }
-  }
+  const posts = jobPostings(html);
   // Explain an explicit public-page failure without treating it as permanent closure.
   const pageUrl = [...html.matchAll(/<meta\b[^>]*>/gi)]
     .find(m => /\bproperty\s*=\s*["']og:url["']/i.test(m[0]))?.[0]
@@ -157,21 +142,6 @@ export function parseWorkday(html, candidate) {
 
 export async function fetchWorkday(candidate, fetchImpl = fetch) {
   const { url } = workdayUrl(candidate.url);
-  const response = await fetchImpl(url, {
-    redirect: 'manual',
-    signal: AbortSignal.timeout(15000),
-    headers: { Accept: 'text/html', 'User-Agent': 'CareerQueue/1.0' }
-  });
-  if (!response.ok)
-    throw new Error(
-      `Workday HTTP ${response.status}${response.status >= 300 && response.status < 400 ? '（页面重定向，未跟随）' : ''}，未取得全文`
-    );
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.length;
-    if (size > 2_000_000) throw new Error('Workday 页面超过大小限制');
-    chunks.push(chunk);
-  }
-  return parseWorkday(Buffer.concat(chunks).toString('utf8'), candidate);
+  const html = await readPage(url, fetchImpl, { label: 'Workday', agent: 'CareerQueue/1.0', redirect: 'manual' });
+  return parseWorkday(html, candidate);
 }

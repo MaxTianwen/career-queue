@@ -1,4 +1,5 @@
 import { sha256 as digest } from '../hash.mjs';
+import { transaction } from './transaction.mjs';
 const reject = (status, message, retryAfter) => {
   throw Object.assign(new Error(message), { status, ...(retryAfter ? { retryAfter } : {}) });
 };
@@ -17,8 +18,7 @@ export class WorkspaceSecurity {
   }
   reserve(limits) {
     const now = this.now();
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    transaction(this.db, () => {
       this.db.prepare('DELETE FROM security_limits WHERE at<=?').run(now - 900000);
       for (const [name, max, window] of limits) {
         const row = this.db
@@ -28,11 +28,7 @@ export class WorkspaceSecurity {
           reject(429, '请求过多，请稍后重试', Math.max(1, Math.ceil((row.first + window - now) / 1000)));
       }
       for (const [name] of limits) this.db.prepare('INSERT INTO security_limits VALUES(?,?)').run(digest(name), now);
-      this.db.exec('COMMIT');
-    } catch (e) {
-      this.db.exec('ROLLBACK');
-      throw e;
-    }
+    });
   }
   auth(name, source) {
     this.reserve([

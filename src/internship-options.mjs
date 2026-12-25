@@ -1,13 +1,17 @@
-const names = 'January|February|March|April|May|June|July|August|September|October|November|December';
-const months = names.toLowerCase().split('|');
+export const MONTH_NAMES = 'January|February|March|April|May|June|July|August|September|October|November|December';
+const months = MONTH_NAMES.toLowerCase().split('|');
+// 1–12 for a full or shortened month name, 0 for any other word.
+export const monthNumber = name => {
+  const word = name.toLowerCase();
+  return months.findIndex(month => word.length > 2 && month.startsWith(word)) + 1;
+};
 const date = (month, day, year) => {
-  const iso = `${year}-${String(months.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+  const iso = `${year}-${String(monthNumber(month)).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
     d = new Date(iso + 'T00:00:00Z');
   return Number.isFinite(+d) && d.toISOString().slice(0, 10) === iso ? iso : null;
 };
 export const seasonForMonth = m =>
   Number.isInteger(m) && m >= 1 && m <= 12 ? (m <= 3 ? 'winter' : m <= 8 ? 'summer' : 'fall') : null;
-const season = seasonForMonth;
 // Extract linked employer choices, never combine independently observed seasons and lengths.
 export function internshipOptions(job = {}) {
   const out = [];
@@ -37,7 +41,7 @@ export function internshipOptions(job = {}) {
       const header = sections[i],
         block = text.slice(header.index + header[0].length, sections[i + 1]?.index ?? text.length);
       const pattern = new RegExp(
-        `\\b(\\d{1,2})\\s+Months?\\s*:\\s*(${names})\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s*,?\\s*(20\\d{2})\\s+(?:to|through)\\s+(${names})\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s*,?\\s*(20\\d{2})`,
+        `\\b(\\d{1,2})\\s+Months?\\s*:\\s*(${MONTH_NAMES})\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s*,?\\s*(20\\d{2})\\s+(?:to|through)\\s+(${MONTH_NAMES})\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s*,?\\s*(20\\d{2})`,
         'gi'
       );
       for (const m of block.matchAll(pattern)) {
@@ -59,10 +63,10 @@ export function internshipOptions(job = {}) {
       const min = +m[1],
         max = +(m[2] || m[1]);
       if (min < 1 || max < min || max > 24) continue;
-      for (const d of m[3].matchAll(new RegExp(`(${names})\\s+(20\\d{2})`, 'gi'))) {
+      for (const d of m[3].matchAll(new RegExp(`(${MONTH_NAMES})\\s+(20\\d{2})`, 'gi'))) {
         const start = date(d[1], 1, d[2]).slice(0, 7);
         add(m[0], {
-          season: season(months.indexOf(d[1].toLowerCase()) + 1),
+          season: seasonForMonth(monthNumber(d[1])),
           months: { kind: m[2] ? 'range' : 'exact', min, max },
           start,
           end: null,

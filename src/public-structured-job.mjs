@@ -1,6 +1,6 @@
 import { validPublicationInstant } from './publication-facts.mjs';
 import { fetchGreenhouse } from './greenhouse.mjs';
-import { postingText } from './discovery-sources.mjs';
+import { jobPostings, postingText } from './page-reader.mjs';
 const hosts = new Set([
   'careers.arcresources.com',
   'careers.rbi.com',
@@ -77,19 +77,7 @@ function element(html, pattern) {
   return '';
 }
 export function parseStructuredJob(html, candidate) {
-  const nodes = [];
-  const visit = x => {
-    if (Array.isArray(x)) x.forEach(visit);
-    else if (x && typeof x === 'object') {
-      if ([].concat(x['@type'] || []).includes('JobPosting')) nodes.push(x);
-      if (x['@graph']) visit(x['@graph']);
-    }
-  };
-  for (const m of html.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-    try {
-      visit(JSON.parse(m[1]));
-    } catch {}
-  }
+  const nodes = jobPostings(html);
   const canonical = [...html.matchAll(/<link\b[^>]*>/gi)].find(m => attr(m[0], 'rel') === 'canonical');
   const canonicalUrl = canonical && attr(canonical[0], 'href');
   if (canonicalUrl && !sameIdentity(candidate.url, canonicalUrl)) throw new Error('官方页面跳到不同岗位，编号不匹配');
