@@ -16,6 +16,7 @@ const header = [
   'App Deadline',
   ''
 ];
+
 const row = (id = '900001', title = '**NEW** **Web Developer Intern - JR900099**') => [
   'Shortlist Apply',
   '',
@@ -28,6 +29,7 @@ const row = (id = '900001', title = '**NEW** **Web Developer Intern - JR900099**
   'Oct 31, 2026 11:59 PM',
   ''
 ];
+
 const markdown = data => [header, header.map(() => ':---'), ...data].map(c => `| ${c.join(' | ')} |`).join('\n');
 
 test('portal multiline headers preserve blank status, action cells, last trailing tab and school versus employer IDs', () => {
@@ -121,4 +123,15 @@ test('school deadlines preserve Toronto minute precision, daylight saving and da
   assert.equal(schoolDeadline('Oct 9, 2026').deadline, '2026-10-09');
   for (const text of ['Feb 30, 2026 11:59 PM', 'Oct 9, 2026 13:59 PM', 'Nov 1, 2026 1:30 AM', 'Mar 8, 2026 2:30 AM'])
     assert.throws(() => schoolDeadline(text));
+});
+
+test('school employer R requisition survives paste without inferring from year', () => {
+  const row = title =>
+    parsePortalPaste(
+      '|Term|ID|Job Title|Organization|\n|---|---|---|---|\n|Summer 2027|115387|' +
+        title +
+        '|Restaurant Brands International|'
+    ).rows[0];
+  assert.equal(row('Undergraduate Summer Internship Program - Toronto - R3758').requisitionId, 'R3758');
+  assert.equal(row('Intern Summer 2027').requisitionId, '');
 });

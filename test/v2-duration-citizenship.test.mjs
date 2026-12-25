@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
 import { durationFacts } from '../src/duration-facts.mjs';
 import { citizenshipFacts } from '../src/citizenship.mjs';
 import { parsePortalPaste } from '../src/portal-paste.mjs';
@@ -7,8 +9,7 @@ import { normalizePortalRow } from '../src/portal.mjs';
 import { parseStructuredJob, publicStructuredJob } from '../src/public-structured-job.mjs';
 import { fetchCatalogue } from '../src/v2/catalogue.mjs';
 import { WorkspaceStore } from '../src/v2/store.mjs';
-import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
+
 test('real cached JD forms preserve alternatives, ranges and weeks without whole-paragraph experience rejection', () => {
   const cases = [
     [
@@ -33,6 +34,7 @@ test('real cached JD forms preserve alternatives, ranges and weeks without whole
   assert.deepEqual(span.options, []);
   assert.equal(span.ranges[0].min, 4);
 });
+
 test('experience, parental leave, initial ramp-up, hours and graduation never become internship duration', () => {
   for (const jd of [
     'Intern applicants require 8 months of experience.',
@@ -49,6 +51,7 @@ test('experience, parental leave, initial ramp-up, hours and graduation never be
   assert.deepEqual(partial.options, []);
   assert.equal(partial.status, 'needs_review');
 });
+
 test('school import and normalization keep explicit duration, multi-values and JD source fields', () => {
   const text =
     '|Term|ID|Job Title|Organization|Duration|Job Description|\n|---|---|---|---|---|---|\n|Summer 2027|12345|Software Intern|Synthetic|4/8/12 months|Internship duration: 4/8/12 months.|';
@@ -57,6 +60,7 @@ test('school import and normalization keep explicit duration, multi-values and J
   assert.ok(row.jd);
   assert.deepEqual(durationFacts(row).options, [4, 8, 12]);
 });
+
 test('public structured detail refuses ambiguous or unrelated postings and HTTP refusal has no fallback', async () => {
   const candidate = {
     title: 'Software Intern',
@@ -88,6 +92,7 @@ test('public structured detail refuses ambiguous or unrelated postings and HTTP 
   );
   assert.equal(count, 1);
 });
+
 test('JD detail cache and failed retry cooldown avoid unnecessary repeated requests', async () => {
   const raw = { company: 'Synthetic', title: 'Software Intern', location: 'Toronto', url: 'https://example.com/job' };
   let reads = 0;
@@ -113,6 +118,7 @@ test('JD detail cache and failed retry cooldown avoid unnecessary repeated reque
   await fetchCatalogue({ ...base, cachedJobs: [{ ...raw, detailRetryAt: 9000 }] });
   assert.equal(reads, 1);
 });
+
 test('citizens-only evidence excludes exactly the restriction, not PR eligibility, preferences or unrelated nationality', () => {
   for (const jd of [
     'Please note that only Only Canadian citizens may apply.',
@@ -132,6 +138,7 @@ test('citizens-only evidence excludes exactly the restriction, not PR eligibilit
   ])
     assert.equal(citizenshipFacts({ jd }).restricted, false, jd);
 });
+
 test('citizen filter is personal, survives reimport and refresh, and never deletes drafts or application history', t => {
   const s = new WorkspaceStore(resolve('output/test-runs', randomUUID(), 'db.sqlite'));
   t.after(() => s.close());
@@ -183,4 +190,50 @@ test('citizen filter is personal, survives reimport and refresh, and never delet
     s.pendingOpportunities(b).some(j => j.id === 'abc'),
     true
   );
+});
+
+test('citizen restriction annotates school preview, survives linked reimport and rejects stale prepare; PR allowed', t => {
+  const s = new WorkspaceStore(resolve('output/test-runs', randomUUID(), 'db.sqlite'));
+  t.after(() => s.close());
+  const id = randomUUID();
+  s.db
+    .prepare('INSERT INTO users(id,username,salt,password_hash,preferences) VALUES(?,?,?,?,?)')
+    .run(id, id, 'x', 'x', JSON.stringify({ excludeCitizenOnly: true }));
+  const text =
+    '|Term|ID|Job Title|Organization|Job Description|\n|---|---|---|---|---|\n|Summer 2027|116231|Software Intern|RCMP|Only Canadian citizens may apply.|\n|Summer 2027|116232|Software Intern|RCMP|Canadian citizens or permanent residents may apply.|';
+  s.syncSchoolOpportunities(id, text);
+  const restricted = s.schoolOpportunities(id).find(i => i.schoolId === '116231');
+  assert.equal(s.pendingSchoolOpportunities(id).length, 1);
+  assert.ok(s.schoolPreview(id, text).rows[0].eligibilityExclusion);
+  assert.throws(() => s.startSchoolOpportunity(id, '116231'), /公民/);
+  s.syncSchoolOpportunities(
+    id,
+    '|Term|ID|Job Title|Organization|\n|---|---|---|---|\n|Summer 2027|116231|Software Intern|RCMP|'
+  );
+  assert.equal(
+    s.pendingOpportunities(id).some(j => j.schoolSources.some(i => i.schoolId === '116231')),
+    false
+  );
+  assert.equal(s.eligibilityExclusions(id).length, 1);
+});
+
+test('reimport preserves newer school evidence when an older linked snapshot has no JD', t => {
+  const s = new WorkspaceStore(resolve('output/test-runs', randomUUID(), 'db.sqlite'));
+  t.after(() => s.close());
+  const id = randomUUID();
+  s.db
+    .prepare('INSERT INTO users(id,username,salt,password_hash,preferences) VALUES(?,?,?,?,?)')
+    .run(id, id, 'x', 'x', JSON.stringify({ excludeCitizenOnly: true }));
+  const text = '|Term|ID|Job Title|Organization|\n|---|---|---|---|\n|Summer 2027|116233|Software Intern|RCMP|';
+  s.syncSchoolOpportunities(id, text);
+  let row = s.schoolOpportunities(id)[0];
+  s.startSchoolOpportunity(id, row.schoolId);
+  row = s.schoolOpportunities(id)[0];
+  s.db
+    .prepare('UPDATE school_opportunities SET snapshot=? WHERE user_id=? AND school_id=?')
+    .run(JSON.stringify({ ...row.row, eligibilityText: 'Only Canadian citizens may apply.' }), id, row.schoolId);
+  s.syncSchoolOpportunities(id, text);
+  assert.equal(s.pendingSchoolOpportunities(id).length, 0);
+  assert.equal(s.schoolOpportunities(id).length, 1);
+  assert.equal(s.schoolPreview(id, text).rows[0].eligibilityExclusion.restricted, true);
 });

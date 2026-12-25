@@ -5,9 +5,10 @@ import { resolve } from 'node:path';
 import { WorkspaceStore } from '../src/v2/store.mjs';
 import { startWorkspace } from '../src/v2/server.mjs';
 import { backupWorkspace, restoreWorkspace } from '../src/v2/backup.mjs';
-import { refreshController } from '../web/v2/refresh-controller.js';
+
 const bytes = Buffer.from('%PDF-1.7 synthetic'),
   password = 'Synthetic purpose password!';
+
 async function fixture(t, disk = false) {
   const path = disk ? resolve('output/test-runs', randomUUID(), 'db.sqlite') : ':memory:',
     s = new WorkspaceStore(path);
@@ -16,6 +17,7 @@ async function fixture(t, disk = false) {
     b = await s.createAdmin({ username: 'bob', password });
   return { s, a: a.id, b: b.id, path };
 }
+
 test('purpose is explicit, never guessed from misleading names; old unknown and parsed text remain unclassified', async t => {
   const { s, a } = await fixture(t),
     cover = s.saveFile(a, 'resume.pdf', bytes, 'cover'),
@@ -35,6 +37,7 @@ test('purpose is explicit, never guessed from misleading names; old unknown and 
   assert.throws(() => s.saveFile(a, 'bad.pdf', Buffer.from('not pdf'), 'cover'), { status: 400 });
   assert.throws(() => s.saveFile(a, 'valid.pdf', bytes, 'admin'), { status: 400 });
 });
+
 test('classification is owner scoped, protects established references, survives trash and backup restore', async t => {
   const { s, a, b, path } = await fixture(t, true),
     f = s.saveFile(a, 'original Chinese 文件.pdf', bytes, 'cover');
@@ -56,6 +59,7 @@ test('classification is owner scoped, protects established references, survives 
     copy.close();
   }
 });
+
 test('historical material roles classify old files without name guesses or rewriting snapshots', async t => {
   const { s, a } = await fixture(t),
     f = s.saveFile(a, 'x.pdf', bytes),
@@ -66,6 +70,7 @@ test('historical material roles classify old files without name guesses or rewri
   assert.throws(() => s.setFileKind(a, f.id, 'resume'), { status: 409 });
   assert.equal(s.db.prepare('SELECT snapshot FROM materials').get().snapshot, snapshot);
 });
+
 test('HTTP file purposes enforce input, session, CSRF and owner isolation', async t => {
   const { s, a, path } = await fixture(t, true),
     server = await startWorkspace({ port: 0, database: path });
@@ -117,46 +122,4 @@ test('HTTP file purposes enforce input, session, CSRF and owner isolation', asyn
     ).status,
     409
   );
-});
-test('inspect tracks an existing run, coalesces clicks and handles completion/failure without starting fetch', async () => {
-  let requests = 0,
-    reads = 0,
-    timer,
-    release,
-    slow = false,
-    running = true,
-    fail = false;
-  const states = [];
-  const c = refreshController({
-    request: async () => requests++,
-    status: async () => {
-      reads++;
-      if (slow) return new Promise(r => (release = r));
-      if (fail) throw Error('offline');
-      return { running };
-    },
-    updated: async () => {},
-    changed: x => states.push(x),
-    setTimer: fn => ((timer = fn), 1),
-    clearTimer: () => (timer = null)
-  });
-  await c.inspect();
-  assert.equal(requests, 0);
-  assert.ok(timer);
-  slow = true;
-  const first = c.inspect();
-  assert.equal(c.inspect(), first);
-  release({ running: false });
-  await first;
-  assert.equal(requests, 0);
-  slow = false;
-  running = false;
-  await c.inspect();
-  fail = true;
-  await c.inspect();
-  assert.match(states.at(-1).error, /offline/);
-  fail = false;
-  await c.inspect();
-  assert.equal(requests, 0);
-  c.stop();
 });

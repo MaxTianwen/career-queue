@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deadlineEntries, deadlineSummary, publicationSummary } from '../web/v2/opportunity.js';
 import { displayDocument } from './helpers/display-dom.mjs';
+
 const now = new Date('2026-10-15T16:00:00Z');
+
 test('deadline channels preserve same-day different exact times and independent urgency', () => {
   const job = {
       hasPublic: true,
@@ -17,6 +19,7 @@ test('deadline channels preserve same-day different exact times and independent 
   assert.equal(rows[1].value, job.schoolSources[0].row.deadline);
   assert.deepEqual(job, before);
 });
+
 test('unknown deadlines are neutral and do not borrow the other channel date', () => {
   const rows = deadlineEntries(
     { hasPublic: true, schoolSources: [{ schoolId: '1', row: { deadline: '2026-10-16' } }] },
@@ -31,6 +34,7 @@ test('unknown deadlines are neutral and do not borrow the other channel date', (
     '未提供'
   );
 });
+
 test('date precision retains whole Toronto day and never invents midnight or countdown', () => {
   const job = { hasPublic: true, deadline: '2026-10-15' };
   const row = deadlineEntries(job, new Date('2026-10-16T03:59:59Z'))[0];
@@ -39,6 +43,7 @@ test('date precision retains whole Toronto day and never invents midnight or cou
   assert.equal(row.note, '仅日期');
   assert.equal(deadlineEntries(job, new Date('2026-10-16T04:00:00Z'))[0].status, '已截止');
 });
+
 test('school deadlines are Toronto time without a zone note; unresolved raw text remains explicit; closed status is independent', () => {
   const rows = deadlineEntries(
     {
@@ -57,6 +62,7 @@ test('school deadlines are Toronto time without a zone note; unresolved raw text
   assert.match(rows[0].label, /1/);
   assert.match(rows[1].label, /2/);
 });
+
 test('visible deadlines are bold but missing neutral; concise publication retains detail and repost meaning', () => {
   const previous = globalThis.document;
   globalThis.document = displayDocument();
@@ -75,5 +81,30 @@ test('visible deadlines are bold but missing neutral; concise publication retain
     assert.equal(publicationSummary({}).textContent, '发布时间未知');
   } finally {
     globalThis.document = previous;
+  }
+});
+
+test('deadline summary keeps employer and each school deadline separate without inventing dates', () => {
+  const old = globalThis.document;
+  globalThis.document = displayDocument();
+  try {
+    assert.equal(deadlineSummary({}).textContent, '截止日期未提供');
+    const card = deadlineSummary(
+      {
+        hasPublic: true,
+        deadline: '2027-01-01',
+        schoolSources: [
+          { schoolId: '900001', row: { deadlineText: 'Oct 20, 2026' } },
+          { schoolId: '900002', row: { deadline: '2026-10-21' } }
+        ]
+      },
+      new Date('2026-10-13T12:00:00Z')
+    );
+    assert.match(card.textContent, /官网截止：2027-01-01/);
+    assert.match(card.textContent, /学校截止（900001）：Oct 20, 2026/);
+    assert.match(card.textContent, /学校截止（900002）：2026-10-21/);
+    assert.equal(card.children.length, 3);
+  } finally {
+    globalThis.document = old;
   }
 });

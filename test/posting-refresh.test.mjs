@@ -7,9 +7,11 @@ import { once } from 'node:events';
 import { WorkspaceStore } from '../src/v2/store.mjs';
 import { workspaceServer } from '../src/v2/server.mjs';
 import { catalogueJob, fetchCatalogue, readCatalogueDetail } from '../src/v2/catalogue.mjs';
+import { amd } from './fixtures/user-duration-fixtures.mjs';
 
 // Authored complete employer-response fixture, not a live employer or portal fetch.
 const source = { id: 'fixture', name: 'Synthetic Employer', url: 'https://example.com/careers' };
+
 const base = {
   company: 'Synthetic Employer',
   title: 'Software Engineering Intern',
@@ -18,6 +20,7 @@ const base = {
   requisitionId: 'TEST-900001',
   url: 'https://example.com/jobs/900001'
 };
+
 const fullJd = months => `Software Engineering Intern — Summer 2027
 About us: Synthetic Employer builds software for internal reporting.
 Location: Toronto, Canada. This is a full-time co-op placement.
@@ -27,13 +30,16 @@ Qualifications: Currently enrolled in a computer science program; familiarity wi
 Benefits: Employees may receive 16 weeks parental leave. The first 4 weeks of onboarding are training, not the placement length.
 Application instructions: Apply through the employer website. The employer will review applications and contact selected candidates.
 Equal opportunity: Applications are assessed on job-related qualifications.`;
+
 const evidence = n => ({
   text: `Internship duration: ${n} months`,
   url: base.url,
   capturedAt: `2026-10-${n === 4 ? '01' : '14'}T00:00:00Z`,
   sourceKind: 'synthetic full employer response'
 });
+
 const job = n => catalogueJob({ ...base, jd: fullJd(n), fullJd: true, durationEvidence: evidence(n) }, source);
+
 const result = jobs => ({ jobs, sources: [{ ...source, status: 'complete' }], finishedAt: '2026-10-14T12:00:00Z' });
 
 test('new explicit duration evidence replaces old evidence through discovery and persistence', async t => {
@@ -132,7 +138,6 @@ test('HTTP and SQLite journey: replay, failed transaction retry, refresh, channe
     return {
       text,
       fingerprint: (await ok('/api/school/preview', { text })).listImport.fingerprint,
-      confirmed: true,
       requestId: randomUUID()
     };
   }
@@ -141,10 +146,7 @@ test('HTTP and SQLite journey: replay, failed transaction retry, refresh, channe
   assert.deepEqual(await ok('/api/school/opportunities', initial), first);
   assert.deepEqual(await ok('/api/applications'), []);
   const [school] = await ok('/api/school/opportunities');
-  const draft = await ok('/api/school/opportunities/start', {
-    schoolId: school.schoolId,
-    fingerprint: school.fingerprint
-  });
+  const draft = await ok('/api/school/opportunities/start', { schoolId: school.schoolId });
   await ok(`/api/jobs/${draft.id}`, { ...draft, notes: 'Keep my own notes' }, 'PUT');
   assert.deepEqual(await ok('/api/applications'), []);
   await refresh();
@@ -168,8 +170,6 @@ test('HTTP and SQLite journey: replay, failed transaction retry, refresh, channe
   assert.equal(apps[0].submissions[0].channel, 'school');
   assert.equal(apps[0].submissions[0].date, '');
   await ok(`/api/jobs/${draft.id}/submission-confirmation`, {
-    source: 'manual-confirmation',
-    confirmed: true,
     channel: 'employer',
     date: '2026-10-12',
     receipt: 'Synthetic employer confirmation',
@@ -239,4 +239,111 @@ test('complete synthetic official API body is parsed and refreshed without treat
     assert.deepEqual(s.catalogue().jobs[0].durationInfo.other, []);
   }
   assert.equal(calls, 2);
+});
+
+test('official full title and duration survive a shortened index refresh', async () => {
+  const raw = {
+    company: 'Synthetic',
+    title: 'Software Intern',
+    url: 'https://example.com/jobs/123',
+    location: 'Toronto',
+    indexInternship: true
+  };
+  const previous = {
+    ...raw,
+    title: 'Software Intern - 8 months',
+    jd: 'internship details',
+    duration: '8 months',
+    sourceEvidence: { retrievedAt: new Date().toISOString() }
+  };
+  const result = await fetchCatalogue({
+    sources: [{ id: 'index', name: 'Synthetic' }],
+    cachedJobs: [previous],
+    readIndex: async () => ({ jobs: [raw], status: 'complete' }),
+    readDetail: async () => {
+      throw Error('should use cache');
+    }
+  });
+  assert.equal(result.jobs[0].title, previous.title);
+  assert.deepEqual(result.jobs[0].durationInfo.options, [8]);
+});
+
+test('failed refresh preserves official title, duration, source and denial while retaining complete prior JD', t => {
+  const s = new WorkspaceStore(resolve('output/test-runs', randomUUID(), 'db.sqlite'));
+  t.after(() => s.close());
+  const source = { id: 'fixture', name: 'Synthetic' },
+    job = {
+      id: 'one',
+      company: 'Synthetic',
+      title: 'Software Intern 8 months',
+      location: 'Toronto',
+      url: 'https://example.com/jobs/123',
+      jd: 'Original official internship description',
+      source,
+      sourceEvidence: { url: 'https://example.com/jobs/123', retrievedAt: '2026-10-10' },
+      duration: '8 months'
+    };
+  s.saveCatalogue({ jobs: [job], sources: [{ ...source, status: 'complete' }] });
+  s.saveCatalogue({
+    jobs: [
+      {
+        ...job,
+        title: 'Intern',
+        jd: '',
+        duration: '',
+        sourceEvidence: null,
+        detailAccessDenied: true,
+        detailError: 'HTTP 403'
+      }
+    ],
+    sources: [{ ...source, status: 'complete' }]
+  });
+  const saved = s.catalogue().jobs[0];
+  assert.equal(saved.title, job.title);
+  assert.equal(saved.sourceEvidence.url, job.url);
+  assert.deepEqual(saved.durationInfo.options, [8]);
+  assert.equal(saved.detailAccessDenied, true);
+  assert.equal(saved.detailError, 'HTTP 403');
+});
+
+const placementPosting = {
+  company: 'Synthetic',
+  title: 'Software Engineering Intern',
+  location: 'Vancouver, Canada',
+  url: 'https://example.com/jobs/91367',
+  term: 'Summer 2027'
+};
+
+test('structured source and user excerpt survive refresh, failed detail and store roundtrip without claiming full JD', async t => {
+  const s = new WorkspaceStore(resolve('output/test-runs', randomUUID(), 'db.sqlite'));
+  t.after(() => s.close());
+  const raw = catalogueJob(
+    {
+      ...placementPosting,
+      durationEvidence: {
+        text: amd,
+        url: placementPosting.url,
+        capturedAt: '2026-10-10',
+        sourceKind: 'user-provided excerpt'
+      }
+    },
+    source
+  );
+  s.saveCatalogue({ jobs: [raw], sources: [{ ...source, status: 'complete' }] });
+  const result = await fetchCatalogue({
+    sources: [source],
+    cachedJobs: s.catalogue().jobs,
+    readBoard: async () => ({ jobs: [placementPosting], status: 'complete' }),
+    readDetail: async () => {
+      throw Error('HTTP 403');
+    }
+  });
+  s.saveCatalogue(result);
+  assert.equal(s.catalogue().jobs[0].jd, '');
+  assert.equal(s.catalogue().jobs[0].durationInfo.placements.length, 5);
+  s.saveCatalogue({
+    jobs: [catalogueJob({ ...placementPosting, jd: 'Official current general responsibilities.' }, source)],
+    sources: [{ ...source, status: 'complete' }]
+  });
+  assert.equal(s.catalogue().jobs[0].durationInfo.placements.length, 5);
 });

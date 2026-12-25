@@ -1,4 +1,4 @@
-import { node as el } from './dom.js';
+import { node as el, requestIdFor } from './dom.js';
 import { action, api } from './session.js';
 
 const ACTIONS = {
@@ -51,13 +51,10 @@ export function submissionEditor(container, { jobId, record, school, changed }) 
   if (school) editor.append(el('p', '当前学校 ID：' + school.schoolId));
   const status = el('p', '');
   status.setAttribute('role', 'status');
-  let requestId = crypto.randomUUID();
-  editor.addEventListener('input', () => {
-    requestId = crypto.randomUUID();
-  });
   for (const kind of record.withdrawn ? ['restore'] : ['correct', 'withdraw']) {
     const [label, done] = ACTIONS[kind],
-      button = el('button', label);
+      button = el('button', label),
+      requestId = requestIdFor(editor);
     button.type = 'button';
     button.addEventListener('click', () =>
       action(status, async () => {
@@ -65,8 +62,7 @@ export function submissionEditor(container, { jobId, record, school, changed }) 
         const value = {
           action: kind,
           revision: record.revision,
-          confirmed: true,
-          requestId,
+          requestId: requestId(),
           date: date.value,
           receipt: receipt.value,
           resumeName: resumeName.value,

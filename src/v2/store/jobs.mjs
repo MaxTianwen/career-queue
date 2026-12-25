@@ -58,7 +58,7 @@ export class JobStore {
     if (job.schoolSources.length > 1) fail(409, '同一机会有多个学校编号，请从学校职位选择要准备的来源');
     if (job.schoolSources.length === 1) {
       const item = this.schoolOpportunities(owner).find(s => s.schoolId === job.schoolSources[0].schoolId);
-      return this.setJobHidden(owner, this.startSchoolOpportunity(owner, item.schoolId, item.fingerprint).id, false);
+      return this.setJobHidden(owner, this.startSchoolOpportunity(owner, item.schoolId).id, false);
     }
     if (job.draftIds.length > 1) fail(409, '存在多个旧草稿，请从继续准备中选择原记录');
     const existing = this.jobs(owner).find(saved => job.draftIds.includes(saved.id));

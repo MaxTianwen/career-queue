@@ -25,8 +25,6 @@ async function fixture() {
     });
   const confirm = (id, channel, date = '2026-10-18') =>
     s.confirmSubmission(owner, id, {
-      source: 'manual-confirmation',
-      confirmed: true,
       channel,
       date,
       receipt: '',

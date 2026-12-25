@@ -83,7 +83,7 @@ export function schoolList({ chooseJob, jobsChanged }) {
       action(localStatus, async () => {
         const job = await api('/api/school/opportunities/start', {
           method: 'POST',
-          value: { schoolId: item.schoolId, fingerprint: item.fingerprint }
+          value: { schoolId: item.schoolId }
         });
         await jobsChanged();
         await chooseJob(job.id);

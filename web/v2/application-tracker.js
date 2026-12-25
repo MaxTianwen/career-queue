@@ -1,4 +1,4 @@
-import { node as el } from './dom.js';
+import { node as el, requestIdFor } from './dom.js';
 import { safeHref } from './safe-url.js';
 import { channelLabel } from './requirements.js';
 
@@ -206,7 +206,7 @@ export function openTrackingDialog(row, { api, action, localDate, onSaved }) {
   timeline.append(list);
 
   const stageForm = el('form', undefined, 'tracking-stage-form');
-  const stageRequest = crypto.randomUUID();
+  const stageRequest = requestIdFor(stageForm);
   const stage = document.createElement('select');
   stage.name = 'stage';
   for (const [value, label] of STAGE_OPTIONS) stage.append(new Option(label, value));
@@ -236,7 +236,7 @@ export function openTrackingDialog(row, { api, action, localDate, onSaved }) {
           stage: stage.value,
           date: date.value,
           note: note.value,
-          requestId: stageRequest,
+          requestId: stageRequest(),
           timezoneOffset: new Date().getTimezoneOffset()
         }
       });
@@ -247,7 +247,7 @@ export function openTrackingDialog(row, { api, action, localDate, onSaved }) {
   dialog.append(timeline);
 
   const details = el('form', undefined, 'tracking-details');
-  const detailRequest = crypto.randomUUID();
+  const detailRequest = requestIdFor(details);
   details.append(el('h3', '跟进信息'));
   const field = (name, label, value, multiline = false) => {
     const input = document.createElement(multiline ? 'textarea' : 'input');
@@ -282,7 +282,7 @@ export function openTrackingDialog(row, { api, action, localDate, onSaved }) {
         method: 'PUT',
         value: {
           revision: t.revision,
-          requestId: detailRequest,
+          requestId: detailRequest(),
           nextStep: details.elements.nextStep.value,
           due: dueDate.value ? dueDate.value + (dueTime.value ? 'T' + dueTime.value : '') : '',
           contact: details.elements.contact.value,

@@ -4,10 +4,12 @@ import { buildResumeProfile, matchJob } from '../src/matching.mjs';
 import { assessEligibility, eligibilityJdHash } from '../src/eligibility.mjs';
 
 const now = new Date('2026-09-29T16:00:00Z');
+
 const profile = buildResumeProfile(
   'Built a Python and SQL reporting project for analysts.\nJava (basic)\nNo experience with AWS.',
   { track: 'cs', version: 'resume-1' }
 );
+
 const assess = (jd, p = profile) => assessEligibility({ jd }, p, now);
 
 test('eligibility distinguishes required and preferred evidence without changing Match Score', () => {
@@ -142,4 +144,19 @@ test('preferred-only clauses cannot imply overall eligibility and negated resume
   const result = assess('Required: AWS', negative);
   assert.equal(result.requirements[0].status, 'not-demonstrated');
   assert.deepEqual(result.requirements[0].evidence, []);
+});
+
+const plainProfile = buildResumeProfile('Built Python applications and SQL reporting dashboards. Power BI (basic).', {
+  track: 'cs',
+  version: 'v1'
+});
+
+test('negative, complex and outside-requirements keywords do not claim full qualification', () => {
+  const m = matchJob({ jd: 'Requirements\nPython is not required.\nPython and Java or SQL required.' }, plainProfile);
+  const rows = m.matched.find(x => x.name === 'Python').jdEvidence;
+  assert.ok(rows.every(r => r.status === 'unknown'));
+  assert.match(rows[0].reason, /否定/);
+  const outside = matchJob({ jd: 'Our team uses Python.' }, plainProfile);
+  assert.equal(outside.matched[0].jdEvidence[0].kind, 'unspecified');
+  assert.equal(outside.score, 100);
 });

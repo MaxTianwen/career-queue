@@ -38,8 +38,6 @@ test('opportunity API scope ignores stale URL year; saved jobs and application h
       .run(owner, id, JSON.stringify({ id, ...raw(id, term) }), 1);
   const saved = s.saveJob(owner, raw('history', 'Summer 2026'));
   s.confirmSubmission(owner, saved.id, {
-    source: 'manual-confirmation',
-    confirmed: true,
     channel: 'employer',
     date: '2026-10-10',
     receipt: 'Synthetic',
