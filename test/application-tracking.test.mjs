@@ -53,8 +53,6 @@ async function fixture(clock = { now: Date.parse('2026-10-20T15:00:00Z') }) {
   const [a, b] = s.catalogue().jobs.map(job => s.saveSuggested(owner, job.id));
   const submit = (job, date) =>
     s.confirmSubmission(owner, job.id, {
-      source: 'manual-confirmation',
-      confirmed: true,
       channel: 'employer',
       date,
       receipt: '',
@@ -89,12 +87,8 @@ test('stages form a timeline; voiding keeps the entry and restores the earlier s
   );
   const oa = randomUUID();
   s.addApplicationStage(owner, a.id, { stage: 'oa', date: '2026-10-14', note: 'HackerRank', requestId: oa });
-  // Same request again is a no-op; the same id with other content is refused.
+  // The same click sent twice is saved once.
   s.addApplicationStage(owner, a.id, { stage: 'oa', date: '2026-10-14', note: 'HackerRank', requestId: oa });
-  assert.throws(
-    () => s.addApplicationStage(owner, a.id, { stage: 'oa', date: '2026-10-15', note: '', requestId: oa }),
-    { status: 409 }
-  );
   assert.throws(
     () => s.addApplicationStage(owner, a.id, { stage: 'interview', date: '2026-10-25', requestId: randomUUID() }),
     { status: 400 }

@@ -130,7 +130,7 @@ export function schoolWorkspace({ chooseJob, jobsChanged }) {
       if (!draft?.canConfirm || form.elements.text.value.trim() !== draft.text) throw new Error('请重新预览当前原文');
       const updated = await api('/api/school/opportunities', {
         method: 'POST',
-        value: { text: draft.text, fingerprint: draft.fingerprint, requestId: draft.requestId, confirmed: true }
+        value: { text: draft.text, fingerprint: draft.fingerprint, requestId: draft.requestId }
       });
       if (listDraft !== draft) return;
       cancelListPreview();

@@ -169,9 +169,7 @@ export function schoolLinks({ openButton, changed }) {
           method: 'POST',
           value: {
             ...input(),
-            fingerprint: draft.plan.fingerprint,
             reason: reason.value,
-            confirmed: confirmed.checked,
             requestId: draft.requestId
           }
         });

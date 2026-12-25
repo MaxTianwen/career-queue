@@ -6,9 +6,8 @@ import {
   requiredChannels,
   SUBMISSION_CHANNELS
 } from '../../../web/v2/requirements.js';
-import { sha256 as hash } from '../../hash.mjs';
 import { ApplicationTracking } from '../application-tracking.mjs';
-import { fail, textField, submissionDate, requestIdentifier } from './shared.mjs';
+import { fail, textField, submissionDate, requestIdentifier, repeatedRequest } from './shared.mjs';
 import { transaction } from '../transaction.mjs';
 
 export class SubmissionStore {
@@ -187,14 +186,7 @@ export class SubmissionStore {
   }
   changeConfirmation(owner, jobId, id, input) {
     this.job(owner, jobId);
-    let record = this.db
-      .prepare(
-        'SELECT id,channel,submitted_date date,receipt,resume_name resumeName,cover_name coverName,source,withdrawn,revision,timezone_offset timezoneOffset,school_snapshot FROM submission_confirmations WHERE user_id=? AND job_id=? AND id=?'
-      )
-      .get(owner, jobId, id);
-    if (!record) fail(404, '未找到本人提交确认');
-    if (!['correct', 'withdraw', 'restore'].includes(input.action) || input.confirmed !== true)
-      fail(400, '请核对并明确确认本次更正、撤回或重新提交确认');
+    if (!['correct', 'withdraw', 'restore'].includes(input.action)) fail(400, '请选择更正、撤回或重新确认');
     if (!Number.isSafeInteger(input.revision) || input.revision < 0) fail(400, '记录版本不正确');
     const requestId = requestIdentifier(input.requestId),
       reason = textField(
@@ -205,21 +197,14 @@ export class SubmissionStore {
         500,
         true
       );
-    const fingerprint = hash(JSON.stringify({ jobId, id, ...input, requestId: undefined, reason }));
     transaction(this.db, () => {
-      record = this.db
+      const record = this.db
         .prepare(
           'SELECT id,channel,submitted_date date,receipt,resume_name resumeName,cover_name coverName,source,withdrawn,revision,timezone_offset timezoneOffset,school_snapshot FROM submission_confirmations WHERE user_id=? AND job_id=? AND id=?'
         )
         .get(owner, jobId, id);
       if (!record) fail(404, '未找到本人提交确认');
-      const retry = this.db
-        .prepare('SELECT request_hash FROM confirmation_changes WHERE user_id=? AND request_id=?')
-        .get(owner, requestId);
-      if (retry) {
-        if (retry.request_hash !== fingerprint) fail(409, '操作标识已用于其他更改');
-        return;
-      }
+      if (repeatedRequest(this.db, 'confirmation_changes', owner, requestId)) return;
       if (record.revision !== input.revision) fail(409, '记录已变化，请刷新后核对；原输入保留');
       if (input.action === 'restore' ? !record.withdrawn : record.withdrawn)
         fail(409, '记录状态已变化，请刷新后使用对应操作');
@@ -267,7 +252,7 @@ export class SubmissionStore {
           actor,
           this.now(),
           requestId,
-          fingerprint
+          ''
         );
       this.db
         .prepare(
@@ -289,35 +274,14 @@ export class SubmissionStore {
   }
   confirmSubmission(owner, id, input) {
     this.job(owner, id);
-    if (input.source !== 'manual-confirmation' || input.confirmed !== true)
-      fail(400, '请明确确认本人已在对应网站提交成功；不接受自动成功声明');
     if (!SUBMISSION_CHANNELS.includes(input.channel)) fail(400, '提交渠道不正确');
     const date = submissionDate(input.date, this.now(), input.timezoneOffset),
       receipt = textField(input.receipt ?? '', 500),
       resumeName = textField(input.resumeName ?? '', 200),
       coverName = textField(input.coverName ?? '', 200),
       requestId = requestIdentifier(input.requestId);
-    const fingerprint = hash(
-      JSON.stringify({
-        id,
-        channel: input.channel,
-        date,
-        receipt,
-        resumeName,
-        coverName,
-        source: input.source,
-        schoolRevision: input.schoolRevision ?? null,
-        timezoneOffset: input.timezoneOffset ?? null
-      })
-    );
     transaction(this.db, () => {
-      const retry = this.db
-        .prepare('SELECT request_hash FROM submission_confirmations WHERE user_id=? AND request_id=?')
-        .get(owner, requestId);
-      if (retry) {
-        if (retry.request_hash !== fingerprint) fail(409, '此确认标识已用于其他内容，原记录未改');
-        return;
-      }
+      if (repeatedRequest(this.db, 'submission_confirmations', owner, requestId)) return;
       const existing = this.application(owner, id).submissions.find(row => row.channel === input.channel);
       if (existing) {
         if (existing.date !== date || existing.receipt !== receipt)
@@ -349,7 +313,7 @@ export class SubmissionStore {
           school ? JSON.stringify(school) : null,
           this.now(),
           requestId,
-          fingerprint,
+          '',
           input.timezoneOffset ?? null
         );
     });
@@ -389,15 +353,15 @@ export class SubmissionStore {
     return rows.map(row => ({ ...row, tracking: this.tracking.summary(owner, row, byJob) }));
   }
   saveApplicationTracking(owner, id, input) {
-    this.tracking.saveDetails(owner, id, input, { textField, requestIdentifier });
+    this.tracking.saveDetails(owner, id, input);
     return this.applications(owner).find(row => row.jobId === id);
   }
   addApplicationStage(owner, id, input) {
-    this.tracking.addEvent(owner, id, input, { textField, requestIdentifier });
+    this.tracking.addEvent(owner, id, input);
     return this.applications(owner).find(row => row.jobId === id);
   }
   voidApplicationStage(owner, id, eventId, input) {
-    this.tracking.voidEvent(owner, id, eventId, input, { textField });
+    this.tracking.voidEvent(owner, id, eventId, input);
     return this.applications(owner).find(row => row.jobId === id);
   }
   notionSyncState(owner) {

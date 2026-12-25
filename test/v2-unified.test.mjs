@@ -153,7 +153,6 @@ test('unified explicit mapping overrides differing source fields without changin
     text,
     fingerprint: preview.fingerprint,
     selections: [{ index: 0, target: 'saved:' + job.id }],
-    confirmed: true,
     requestId: randomUUID()
   });
   const before = JSON.stringify(s.job(a, job.id));
@@ -210,8 +209,6 @@ test('unified school maintenance updates both personal views and carries new sou
   const plan = s.schoolChangePreview(a, record.schoolId, input);
   s.changeSchool(a, record.schoolId, {
     ...input,
-    fingerprint: plan.fingerprint,
-    confirmed: true,
     reason: 'Synthetic maintenance',
     requestId: randomUUID()
   });
@@ -230,7 +227,7 @@ test('unified duplicate school source identities display one card without silent
   assert.throws(() => s.saveSuggested(a, list[0].id), /多个学校编号/);
   assert.equal(s.jobs(a).length, 0);
   const item = s.schoolOpportunities(a).find(row => row.schoolId === '900001');
-  const job = s.startSchoolOpportunity(a, item.schoolId, item.fingerprint);
-  assert.equal(s.startSchoolOpportunity(a, item.schoolId, item.fingerprint).id, job.id);
+  const job = s.startSchoolOpportunity(a, item.schoolId);
+  assert.equal(s.startSchoolOpportunity(a, item.schoolId).id, job.id);
   assert.equal(s.jobs(a).length, 1);
 });

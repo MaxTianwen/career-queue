@@ -1,13 +1,10 @@
 import { torontoDate } from '../toronto-date.mjs';
-import { sha256Json as hash } from '../hash.mjs';
 import { randomUUID } from 'node:crypto';
 import { durationFacts } from '../duration-facts.mjs';
 import { startTerms } from '../start-terms.mjs';
 import { transaction } from './transaction.mjs';
+import { fail, textField, requestIdentifier, repeatedRequest } from './store/shared.mjs';
 
-const fail = (status, message) => {
-  throw Object.assign(new Error(message), { status });
-};
 // What happened after a real submission. Submission itself stays in the submission tables.
 export const STAGES = [
   ['submitted', '已提交'],
@@ -161,15 +158,7 @@ export class ApplicationTracking {
     this.store.job(owner, jobId);
     if (!this.store.submittedJobIds(owner).has(jobId)) fail(409, '只有已记录提交的岗位才能记录后续进展');
   }
-  // Retries with the same request id are answered without writing again.
-  retried(table, owner, requestId, fingerprint) {
-    const retry = this.db
-      .prepare(`SELECT request_hash FROM ${table} WHERE user_id=? AND request_id=?`)
-      .get(owner, requestId);
-    if (retry && retry.request_hash !== fingerprint) fail(409, '操作标识已用于其他更改');
-    return Boolean(retry);
-  }
-  saveDetails(owner, jobId, input, { textField, requestIdentifier }) {
+  saveDetails(owner, jobId, input) {
     this.submitted(owner, jobId);
     if (!Number.isSafeInteger(input.revision) || input.revision < 0) fail(400, '记录版本不正确');
     const requestId = requestIdentifier(input.requestId);
@@ -181,9 +170,8 @@ export class ApplicationTracking {
     };
     if (next.due && !(validDay(next.due.slice(0, 10)) && /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/.test(next.due)))
       fail(400, '截止时间格式应为 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM');
-    const fingerprint = hash({ jobId, ...next, revision: input.revision });
     transaction(this.db, () => {
-      if (!this.retried('application_tracking_changes', owner, requestId, fingerprint)) {
+      if (!repeatedRequest(this.db, 'application_tracking_changes', owner, requestId)) {
         this.captureFacts(owner, jobId);
         const record = this.row(owner, jobId);
         if (record.revision !== input.revision) fail(409, '记录已在别处更新，请刷新后核对；输入已保留');
@@ -201,7 +189,7 @@ export class ApplicationTracking {
             JSON.stringify(next),
             this.store.now(),
             requestId,
-            fingerprint
+            ''
           );
         this.db
           .prepare(
@@ -211,7 +199,7 @@ export class ApplicationTracking {
       }
     });
   }
-  addEvent(owner, jobId, input, { textField, requestIdentifier }) {
+  addEvent(owner, jobId, input) {
     this.submitted(owner, jobId);
     const requestId = requestIdentifier(input.requestId);
     if (!LABELS.has(input.stage) || input.stage === 'submitted')
@@ -225,18 +213,17 @@ export class ApplicationTracking {
       note = textField(input.note ?? '', 500);
     if (!validDay(date) || date > today(this.store.now(), input.timezoneOffset))
       fail(400, '请填写这一阶段实际发生的日期，不能是未来日期');
-    const fingerprint = hash({ jobId, stage: input.stage, date, note });
     transaction(this.db, () => {
-      if (!this.retried('application_stage_events', owner, requestId, fingerprint)) {
+      if (!repeatedRequest(this.db, 'application_stage_events', owner, requestId)) {
         this.captureFacts(owner, jobId);
         this.db
           .prepare('INSERT INTO application_stage_events VALUES (?,?,?,?,?,?,?,NULL,NULL,?,?)')
-          .run(randomUUID(), owner, jobId, input.stage, date, note, this.store.now(), requestId, fingerprint);
+          .run(randomUUID(), owner, jobId, input.stage, date, note, this.store.now(), requestId, '');
       }
     });
   }
   // Mistaken entries are voided, never deleted, so the timeline keeps what was recorded.
-  voidEvent(owner, jobId, eventId, input, { textField }) {
+  voidEvent(owner, jobId, eventId, input) {
     this.submitted(owner, jobId);
     const reason = textField(input.reason || '本人撤销误记的阶段', 200, true);
     const event = this.db

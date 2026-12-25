@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { jobCountries, countryFilterFacts, employerCountry } from '../src/job-country.mjs';
 import { matchesOpportunity, factBadges } from '../web/v2/opportunity.js';
 import { opportunityScope } from '../src/opportunity-scope.mjs';
+
 const usRemote = {
   company: 'Wex',
   title: 'Software Intern',
@@ -14,6 +15,7 @@ const usRemote = {
   term: 'Summer 2027',
   duration: '4 months'
 };
+
 test('confirmed US employer remote uses US filter only while Canadian onsite/hybrid locations remain Canada', () => {
   assert.deepEqual(countryFilterFacts(usRemote).countries, ['US']);
   assert(!matchesOpportunity(usRemote, { country: 'CA' }));
@@ -26,6 +28,7 @@ test('confirmed US employer remote uses US filter only while Canadian onsite/hyb
   }
   assert.equal(opportunityScope(usRemote, { opportunityScope: 'canada-us-remote' }).excluded, false);
 });
+
 test('real screenshot is Canadian 1Password with dual-country workplace, not invented US company domicile', () => {
   const j = JSON.parse(readFileSync('test/fixtures/country-filter-screenshot.json', 'utf8'));
   assert.equal(j.company, '1Password');
@@ -51,6 +54,7 @@ test('real screenshot is Canadian 1Password with dual-country workplace, not inv
     globalThis.document = previous;
   }
 });
+
 test('US places sharing Canada city names, explicit US residency, and unknown remote never leak into Canada', () => {
   for (const location of [
     'Ontario, California, United States',
@@ -80,6 +84,7 @@ test('US places sharing Canada city names, explicit US residency, and unknown re
   assert.equal(employerCountry({ company: 'Unverified US Corporation', location: 'Canada' }), null);
   assert(!matchesOpportunity({ location: 'Remote' }, { country: 'CA', unknown: true }));
 });
+
 test('country assignment still intersects rolling publication and duration filters', () => {
   const f = {
     country: 'US',
@@ -110,6 +115,7 @@ test('US postal-state disambiguation does not turn Canadian province or CA count
   assert.deepEqual(jobCountries({ location: 'Toronto, ON / Burlington, VT' }), ['CA', 'US']);
   assert.deepEqual(jobCountries({ location: 'Remote in any location' }), []);
 });
+
 test('new official employer evidence changes only fully remote country assignment', () => {
   for (const company of ['CACI', 'Cadence Solutions']) {
     const job = { ...usRemote, company, location: 'Remote' };

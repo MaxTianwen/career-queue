@@ -191,26 +191,21 @@ export class SchoolListStore {
     };
   }
   confirmSchoolOpportunities(owner, input) {
-    if (input.confirmed !== true) fail(400, '请先预览并明确确认导入学校列表');
     const text = textField(input.text, 150000, true),
       fingerprint = textField(input.fingerprint, 64, true),
       requestId = requestIdentifier(input.requestId);
-    const requestHash = schoolHash({ kind: 'school-list', text, fingerprint });
     return transaction(this.db, () => {
       const prior = this.db
-        .prepare('SELECT fingerprint,result FROM school_imports WHERE user_id=? AND request_id=?')
+        .prepare('SELECT result FROM school_imports WHERE user_id=? AND request_id=?')
         .get(owner, requestId);
-      if (prior) {
-        if (prior.fingerprint !== requestHash) fail(409, '同一导入请求的内容已改变，请重新预览');
-        return JSON.parse(prior.result);
-      }
+      if (prior) return JSON.parse(prior.result);
       const preview = this.schoolPreview(owner, text);
       if (!preview.listImport.canConfirm) fail(400, '列表有重复编号或无法识别的行，请修正后重新预览');
       if (preview.listImport.fingerprint !== fingerprint) fail(409, '列表、学校资料或提交状态已变化，请重新预览后确认');
       const result = this.syncSchoolOpportunities(owner, text, preview);
       this.db
         .prepare('INSERT INTO school_imports VALUES (?,?,?,?,?)')
-        .run(owner, requestId, requestHash, JSON.stringify(result), this.now());
+        .run(owner, requestId, fingerprint, JSON.stringify(result), this.now());
       return result;
     });
   }
@@ -234,16 +229,7 @@ export class SchoolListStore {
             const job = this.job(owner, link.jobId),
               before = { schoolId: row.id, jobId: job.id, row: link.row, job },
               after = { ...before, row };
-            this.schoolAudit(
-              owner,
-              row.id,
-              'update',
-              before,
-              after,
-              '本人粘贴更新学校列表',
-              randomUUID(),
-              schoolHash(row)
-            );
+            this.schoolAudit(owner, row.id, 'update', before, after, '本人粘贴更新学校列表');
             this.db
               .prepare('UPDATE school_links SET snapshot=? WHERE user_id=? AND school_id=?')
               .run(JSON.stringify(row), owner, row.id);
@@ -266,10 +252,9 @@ export class SchoolListStore {
     );
   }
   // A portal-reported submission is a fact to record even when local eligibility rules would hide the posting.
-  startSchoolOpportunity(owner, schoolId, fingerprint, { portalSubmitted = false } = {}) {
+  startSchoolOpportunity(owner, schoolId, { portalSubmitted = false } = {}) {
     const item = this.schoolOpportunities(owner).find(item => item.schoolId === schoolId);
     if (!item) fail(404, '学校职位不存在');
-    if (schoolHash(item.row) !== fingerprint) fail(409, '学校列表已更新，请刷新后重新选择');
     if (!portalSubmitted && this.citizenExclusion(owner, { ...item.facts, schoolId }))
       fail(409, '该岗位已按本账号的地区或公民资格条件排除；可在资格依据中核对');
     if (item.jobId) return this.job(owner, item.jobId);
@@ -295,9 +280,7 @@ export class SchoolListStore {
           'link',
           null,
           { schoolId, jobId: job.id, row: item.row, job },
-          portalSubmitted ? PORTAL_LINK_REASON : START_LINK_REASON,
-          randomUUID(),
-          fingerprint
+          portalSubmitted ? PORTAL_LINK_REASON : START_LINK_REASON
         );
         return job;
       },
@@ -351,7 +334,7 @@ export class SchoolListStore {
             let existing = found[0],
               job = existing
                 ? this.job(owner, existing.jobId)
-                : this.startSchoolOpportunity(owner, schoolId, item.fingerprint, { portalSubmitted: true });
+                : this.startSchoolOpportunity(owner, schoolId, { portalSubmitted: true });
             existing ||= this.application(owner, job.id).submissions.find(row => row.channel === 'school');
             let id = existing?.id;
             if (!id) {
@@ -372,7 +355,7 @@ export class SchoolListStore {
                   JSON.stringify(school),
                   this.now(),
                   randomUUID(),
-                  schoolHash({ schoolId, evidence })
+                  ''
                 );
               result.added++;
             } else result.existing++;

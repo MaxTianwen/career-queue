@@ -17,10 +17,7 @@ export const schoolRoutes = [
   [
     'POST',
     '/api/school/opportunities/start',
-    async ({ store, owner, input }) => {
-      const { schoolId, fingerprint } = await input();
-      return store.startSchoolOpportunity(owner, schoolId, fingerprint);
-    }
+    async ({ store, owner, input }) => store.startSchoolOpportunity(owner, (await input()).schoolId)
   ],
 
   // Links between school postings and saved postings

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { sha256 as hash } from '../../hash.mjs';
 import { schoolDeadline } from '../../portal-paste.mjs';
 import { previewSchool, schoolHash } from '../school.mjs';
-import { fail, textField, requestIdentifier } from './shared.mjs';
+import { fail, textField, requestIdentifier, repeatedRequest } from './shared.mjs';
 import { transaction } from '../transaction.mjs';
 
 export class SchoolLinkStore {
@@ -78,7 +78,7 @@ export class SchoolLinkStore {
       )
       .run(basis, this.now(), owner, jobId);
   }
-  schoolAudit(owner, schoolId, action, before, after, reason, requestId, requestHash) {
+  schoolAudit(owner, schoolId, action, before, after, reason, requestId = randomUUID()) {
     const actor = this.db.prepare('SELECT username FROM users WHERE id=?').get(owner).username;
     this.db
       .prepare('INSERT INTO school_changes VALUES (?,?,?,?,?,?,?,?,?,?,?)')
@@ -93,7 +93,7 @@ export class SchoolLinkStore {
         actor,
         this.now(),
         requestId,
-        requestHash
+        ''
       );
   }
   schoolRecords(owner) {
@@ -192,25 +192,15 @@ export class SchoolLinkStore {
     )
       fail(400, '内容没有变化');
     const describe = link => (link ? { ...link, job: this.job(owner, link.jobId) } : null);
-    const plan = { schoolId, action: input.action, before: describe(before), after: describe(after) };
-    return { ...plan, fingerprint: schoolHash(plan) };
+    return { schoolId, action: input.action, before: describe(before), after: describe(after) };
   }
   changeSchool(owner, schoolId, input) {
     const reason = textField(input.reason, 500, true),
       requestId = requestIdentifier(input.requestId);
-    if (input.confirmed !== true) fail(400, '请核对前后差异后确认');
-    const requestHash = schoolHash({ schoolId, input: { ...input, requestId: undefined } });
     return transaction(this.db, () => {
-      const retry = this.db
-        .prepare('SELECT id,request_hash FROM school_changes WHERE user_id=? AND request_id=?')
-        .get(owner, requestId);
-      if (retry) {
-        if (retry.request_hash !== requestHash) fail(409, '此操作标识已用于其他内容');
-        return { saved: true, eventId: retry.id };
-      }
+      if (repeatedRequest(this.db, 'school_changes', owner, requestId)) return { saved: true };
       const plan = this.schoolChangePreview(owner, schoolId, input);
-      if (input.fingerprint !== plan.fingerprint) fail(409, '前后资料已变化，请重新预览');
-      this.schoolAudit(owner, schoolId, input.action, plan.before, plan.after, reason, requestId, requestHash);
+      this.schoolAudit(owner, schoolId, input.action, plan.before, plan.after, reason, requestId);
       if (!plan.after) this.db.prepare('DELETE FROM school_links WHERE user_id=? AND school_id=?').run(owner, schoolId);
       else
         this.db
@@ -257,7 +247,6 @@ export class SchoolLinkStore {
     };
   }
   importSchool(owner, input) {
-    if (input.confirmed !== true) fail(400, '请核对所选学校职位及关联目标后确认');
     textField(input.text, 150000, true);
     const text = input.text,
       fingerprint = textField(input.fingerprint, 64, true),
@@ -269,15 +258,11 @@ export class SchoolLinkStore {
       return { index: item.index, target: textField(item.target, 100, true) };
     });
     if (new Set(selections.map(item => item.index)).size !== selections.length) fail(400, '不能重复选择同一行');
-    const requestHash = schoolHash({ text, fingerprint, selections });
     return transaction(this.db, () => {
       const prior = this.db
-        .prepare('SELECT fingerprint,result FROM school_imports WHERE user_id=? AND request_id=?')
+        .prepare('SELECT result FROM school_imports WHERE user_id=? AND request_id=?')
         .get(owner, requestId);
-      if (prior) {
-        if (prior.fingerprint !== requestHash) fail(409, '同一保存请求的内容已改变，请重新预览');
-        return JSON.parse(prior.result);
-      }
+      if (prior) return JSON.parse(prior.result);
       const preview = this.schoolPreview(owner, text);
       if (preview.fingerprint !== fingerprint)
         fail(409, '学校来源、已保存职位或公开结果已变化，请重新预览；已有保存不会重复创建');
@@ -320,9 +305,7 @@ export class SchoolLinkStore {
           'link',
           null,
           { schoolId: entry.row.id, jobId: job.id, row: entry.row, job },
-          '本人确认列表关联',
-          randomUUID(),
-          requestHash
+          '本人确认列表关联'
         );
         this.captureSchoolSubmission(owner, job.id, 'confirmed-association');
         saved.push({ schoolId: entry.row.id, jobId: job.id });
@@ -349,7 +332,7 @@ export class SchoolLinkStore {
       const result = { saved, submissions };
       this.db
         .prepare('INSERT INTO school_imports VALUES (?,?,?,?,?)')
-        .run(owner, requestId, requestHash, JSON.stringify(result), this.now());
+        .run(owner, requestId, fingerprint, JSON.stringify(result), this.now());
       return result;
     });
   }

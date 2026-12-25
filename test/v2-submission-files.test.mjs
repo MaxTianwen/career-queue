@@ -20,8 +20,6 @@ function fixture(t) {
   });
   const confirm = (input = {}) =>
     store.confirmSubmission(owner, job.id, {
-      source: 'manual-confirmation',
-      confirmed: true,
       channel: 'employer',
       date: '2026-12-20',
       receipt: '',
@@ -45,8 +43,6 @@ test('a submission records the resume and cover letter file names sent', t => {
   // Names are optional.
   const other = store.saveJob(owner, { company: 'B', title: 'Intern', url: '', notes: '', jd: '' });
   store.confirmSubmission(owner, other.id, {
-    source: 'manual-confirmation',
-    confirmed: true,
     channel: 'linkedin',
     date: '2026-12-20',
     requestId: randomUUID()
@@ -61,7 +57,6 @@ test('file names can be corrected later and the change is kept in history', t =>
   const change = input =>
     store.changeConfirmation(owner, job.id, record.id, {
       action: 'correct',
-      confirmed: true,
       requestId: randomUUID(),
       date: '2026-12-20',
       receipt: '',

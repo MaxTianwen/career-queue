@@ -43,6 +43,7 @@ export function applicationWorkspace({ jobDirty, recordsChanged, corrected }) {
     schoolContext = null;
     dirty.clear();
     confirmation.reset();
+    confirmationRequestId = crypto.randomUUID();
     $('#channel-form').reset();
     confirmation.elements.date.value = localDate();
     for (const status of ['confirmation-status', 'copy-status', 'submission-school-context'])
@@ -149,8 +150,6 @@ export function applicationWorkspace({ jobDirty, recordsChanged, corrected }) {
         resumeName: form.elements.resumeName.value.trim(),
         coverName: form.elements.coverName.value.trim(),
         receipt: form.elements.receipt.value,
-        confirmed: true,
-        source: 'manual-confirmation',
         timezoneOffset: new Date().getTimezoneOffset(),
         requestId: confirmationRequestId
       };

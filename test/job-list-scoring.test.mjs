@@ -1,10 +1,10 @@
-import { workspaceServer } from '../src/v2/server.mjs';
-import { scoreFor } from '../src/v2/resume.mjs';
 import { once } from 'node:events';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { workspaceServer } from '../src/v2/server.mjs';
+import { scoreFor } from '../src/v2/resume.mjs';
 import { WorkspaceStore } from '../src/v2/store.mjs';
 import { addMember } from './helpers/accounts.mjs';
 

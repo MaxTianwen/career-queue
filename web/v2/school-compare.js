@@ -157,7 +157,6 @@ export function schoolCompare({ openButton, maintenanceButton, sourceText, saved
           text: originalText,
           fingerprint: preview.fingerprint,
           selections: [...choices].map(([index, target]) => ({ index, target })),
-          confirmed: confirmation.checked,
           requestId
         }
       });

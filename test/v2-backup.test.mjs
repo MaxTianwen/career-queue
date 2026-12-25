@@ -8,6 +8,7 @@ import { backupWorkspace, restoreWorkspace } from '../src/v2/backup.mjs';
 import { addMember } from './helpers/accounts.mjs';
 
 const password = 'Synthetic backup password 2026!';
+
 async function fixture(t) {
   const folder = resolve('output/test-runs', `v2-backup-${randomUUID()}`),
     source = resolve(folder, 'live/workspaces.sqlite');
@@ -42,8 +43,6 @@ async function fixture(t) {
     )
     .run(randomUUID(), owner, job.id, 'employer', materialId, '2026-01-01', 'Fixture receipt', 1);
   store.confirmSubmission(owner, job.id, {
-    source: 'manual-confirmation',
-    confirmed: true,
     channel: 'linkedin',
     date: '2026-01-02',
     resumeName: 'tailored.pdf',
@@ -55,6 +54,7 @@ async function fixture(t) {
   store.saveJob(b.user.id, { company: 'Other Company', title: 'Other Job' });
   return { store, folder, source, owner, a, b, job, file };
 }
+
 test('v2 live WAL backup restores independent data, bytes and history without reviving sessions', async t => {
   const f = await fixture(t),
     backupPath = resolve(f.folder, 'backup'),
@@ -79,6 +79,7 @@ test('v2 live WAL backup restores independent data, bytes and history without re
   assert.throws(() => restored.file(f.b.user.id, f.file.id), { status: 404 });
   assert.equal(restored.activeResume(f.owner).fileId, f.file.id);
 });
+
 test('v2 backup and restore refuse existing destinations and incomplete or changed backups', async t => {
   const f = await fixture(t),
     dest = resolve(f.folder, 'backup');
@@ -93,9 +94,37 @@ test('v2 backup and restore refuse existing destinations and incomplete or chang
   await mkdir(incomplete);
   await assert.rejects(restoreWorkspace(incomplete, resolve(f.folder, 'incomplete-restore')), { code: 'ENOENT' });
 });
+
 test('v2 backup rejects a file blob whose recorded digest is corrupt', async t => {
   const f = await fixture(t);
   f.store.db.prepare("UPDATE files SET sha256='invalid' WHERE id=?").run(f.file.id);
   await assert.rejects(backupWorkspace(f.source, resolve(f.folder, 'bad-backup')), /文件内容校验/);
   await assert.rejects(readFile(resolve(f.folder, 'bad-backup/manifest.json')), { code: 'ENOENT' });
+});
+
+test('restore ends sessions only in the restored copy and leaves the live data and the backup unchanged', async t => {
+  const folder = resolve('output/test-runs', 'restore-copy-' + randomUUID()),
+    source = resolve(folder, 'live/db.sqlite'),
+    s = new WorkspaceStore(source);
+  t.after(() => s.close());
+  const password = 'Synthetic restore policy password!',
+    a = await addMember(s, 'alice', password),
+    job = s.saveJob(a.user.id, { company: 'Retain', title: 'Intern', notes: 'Private note' }),
+    file = s.saveFile(a.user.id, 'original.pdf', Buffer.from('%PDF-1.7 synthetic original'));
+  const backup = resolve(folder, 'backup'),
+    restored = resolve(folder, 'restored');
+  await backupWorkspace(source, backup);
+  const snapshot = await readFile(resolve(backup, 'workspaces.sqlite'));
+  await restoreWorkspace(backup, restored);
+  const r = new WorkspaceStore(resolve(restored, 'workspaces.sqlite'));
+  try {
+    assert.ok(s.session(a.token));
+    assert.deepEqual(await readFile(resolve(backup, 'workspaces.sqlite')), snapshot);
+    assert.equal(r.session(a.token), null);
+    assert.equal(r.job(a.user.id, job.id).notes, 'Private note');
+    assert.deepEqual(Buffer.from(r.file(a.user.id, file.id).bytes), Buffer.from('%PDF-1.7 synthetic original'));
+    assert.equal((await r.authenticate({ username: 'alice', password })).user.id, a.user.id);
+  } finally {
+    r.close();
+  }
 });

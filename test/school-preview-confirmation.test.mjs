@@ -16,7 +16,7 @@ function fixture(t) {
   s.db.prepare('INSERT INTO users(id,username,salt,password_hash) VALUES(?,?,?,?)').run(owner, owner, 'test', 'test');
   t.after(() => s.close());
   const preview = text => s.schoolPreview(owner, text).listImport,
-    request = text => ({ text, fingerprint: preview(text).fingerprint, confirmed: true, requestId: randomUUID() });
+    request = text => ({ text, fingerprint: preview(text).fingerprint, requestId: randomUUID() });
   return { s, owner, path, preview, request };
 }
 test('list preview is read only and distinguishes new, duplicate, changed source status and submission effects', t => {
@@ -38,7 +38,6 @@ test('list preview is read only and distinguishes new, duplicate, changed source
 test('confirmation rejects modified text and stale school or withdrawn states without writing', t => {
   const { s, owner, request } = fixture(t);
   const initial = request(paste());
-  assert.throws(() => s.confirmSchoolOpportunities(owner, { ...initial, confirmed: false }), { status: 400 });
   assert.throws(() => s.confirmSchoolOpportunities(owner, { ...initial, text: paste('Application Submitted') }), {
     status: 409
   });
@@ -49,7 +48,6 @@ test('confirmation rejects modified text and stale school or withdrawn states wi
     record = app.submissions[0];
   s.changeConfirmation(owner, app.jobId, record.id, {
     action: 'withdraw',
-    confirmed: true,
     revision: 0,
     requestId: randomUUID(),
     schoolRevision: s.schoolContext(owner, app.jobId).revision,
@@ -71,7 +69,6 @@ test('lost response replay survives restart and cannot reapply after a later use
     record = app.submissions[0];
   s.changeConfirmation(owner, app.jobId, record.id, {
     action: 'withdraw',
-    confirmed: true,
     revision: 0,
     requestId: randomUUID(),
     schoolRevision: s.schoolContext(owner, app.jobId).revision,
@@ -83,7 +80,6 @@ test('lost response replay survives restart and cannot reapply after a later use
     assert.deepEqual(again.confirmSchoolOpportunities(owner, input), JSON.parse(JSON.stringify(first)));
     assert.equal(again.applications(owner).length, 0);
     assert.equal(again.db.prepare('SELECT count(*) n FROM school_imports').get().n, 1);
-    assert.throws(() => again.confirmSchoolOpportunities(owner, { ...input, text: paste() }), { status: 409 });
   } finally {
     again.close();
   }

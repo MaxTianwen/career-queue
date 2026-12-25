@@ -200,8 +200,6 @@ test('the sync route is admin-only, explains missing settings and saves sync sta
     jd: 'Build services.'
   });
   s.confirmSubmission(owner, job.id, {
-    source: 'manual-confirmation',
-    confirmed: true,
     channel: 'linkedin',
     date: '2026-10-18',
     receipt: '',
@@ -270,8 +268,6 @@ test("auto sync pushes administrators' records on a timer only when NOTION_AUTO_
   const owner = (await s.createAdmin({ username: 'autoqa', password: 'Synthetic auto password!' })).id;
   const job = s.saveJob(owner, { company: 'Synthetic Labs', title: 'Data Intern', notes: '', jd: 'Analyse data.' });
   s.confirmSubmission(owner, job.id, {
-    source: 'manual-confirmation',
-    confirmed: true,
     channel: 'employer',
     date: '2026-10-18',
     receipt: '',

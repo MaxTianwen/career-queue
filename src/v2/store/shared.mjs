@@ -69,6 +69,10 @@ export function requestIdentifier(value) {
     fail(400, '操作标识不正确，请刷新后重试');
   return id;
 }
+// Pages make a new request id whenever the input changes, so a known id is the same click sent twice.
+export function repeatedRequest(db, table, owner, requestId) {
+  return Boolean(db.prepare(`SELECT 1 FROM ${table} WHERE user_id=? AND request_id=?`).get(owner, requestId));
+}
 
 // Links the app creates itself (not a person confirming a match) never count as an explicit official-site match.
 export const START_LINK_REASON = '本人从学校职位开始准备',

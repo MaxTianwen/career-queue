@@ -1,4 +1,3 @@
-import { accountSnapshot } from './helpers/account-snapshot.mjs';
 import { mkdir } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,8 +8,11 @@ import { request } from 'node:http';
 import { WorkspaceStore } from '../src/v2/store.mjs';
 import { workspaceServer } from '../src/v2/server.mjs';
 import { backupWorkspace, restoreWorkspace } from '../src/v2/backup.mjs';
+import { accountSnapshot } from './helpers/account-snapshot.mjs';
 import { addMember } from './helpers/accounts.mjs';
+
 const password = 'Synthetic security password 2026!';
+
 async function fixture(t, options = {}) {
   const database = resolve('output/test-runs', 'security-' + randomUUID(), 'db.sqlite');
   let time = options.initialTime ?? Date.now();
@@ -62,6 +64,7 @@ async function fixture(t, options = {}) {
   }
   return { s, root, admin, member, call, database, advance: n => (time += n) };
 }
+
 test('an account an earlier version disabled stays signed out and keeps its data', async t => {
   const f = await fixture(t),
     a = await f.member('alice'),
@@ -89,6 +92,7 @@ test('an account an earlier version disabled stays signed out and keeps its data
     restored.close();
   }
 });
+
 test('account-scoped limits survive restart and one account cannot exhaust another; forwarded IP cannot bypass real source budget', async t => {
   const f = await fixture(t);
   for (let i = 0; i < 20; i++)
@@ -131,6 +135,7 @@ test('account-scoped limits survive restart and one account cannot exhaust anoth
   f.advance(900001);
   assert.equal((await f.call('/api/login', { method: 'POST', value: { username: 'operator', password } })).status, 200);
 });
+
 test('resource limits are per account and kind; repeated refresh requests cannot monopolize the shared runner', async t => {
   const f = await fixture(t),
     a = await f.member('alice'),
@@ -147,6 +152,7 @@ test('resource limits are per account and kind; repeated refresh requests cannot
   );
   assert.equal((await f.call('/api/jobs', { auth: a })).status, 200);
 });
+
 test('owner matrix denies member/admin IDOR, file history, preview and resume mutation; lists, school and catalogue remain private', async t => {
   const f = await fixture(t),
     a = await f.member('alice'),
@@ -212,6 +218,7 @@ test('owner matrix denies member/admin IDOR, file history, preview and resume mu
   assert.equal(accountSnapshot(f.s, a.user.id), before);
   assert.ok(!JSON.stringify(f.s.catalogue()).includes(marker));
 });
+
 test('each expensive resource has an independent quota per account', async t => {
   const f = await fixture(t);
   for (const [kind, count] of Object.entries({ upload: 30, parse: 30, preview: 120, refresh: 20 })) {
@@ -237,8 +244,6 @@ test('confirmation changes and file view reject both member and admin cross-owne
   const j = f.s.saveJob(a.user.id, { company: 'PRIVATE_CONFIRMATION_OWNER', title: 'Intern' }),
     file = f.s.saveFile(a.user.id, 'private.pdf', Buffer.from('%PDF-1.7 synthetic owner'));
   const confirmation = {
-    source: 'manual-confirmation',
-    confirmed: true,
     channel: 'employer',
     date: new Date(f.s.now()).toISOString().slice(0, 10),
     timezoneOffset: 0,
@@ -257,7 +262,7 @@ test('confirmation changes and file view reject both member and admin cross-owne
         const r = await f.call('/api/jobs/' + jobId + '/submission-confirmations/' + record.id + '/changes', {
           auth,
           method: 'POST',
-          value: { action, confirmed: true, revision: 0, requestId: randomUUID(), date: confirmation.date }
+          value: { action, revision: 0, requestId: randomUUID(), date: confirmation.date }
         });
         assert.equal(r.status, 404);
         assert(!r.text.includes('PRIVATE_RECEIPT_OWNER'));
@@ -298,7 +303,7 @@ test('confirmation changes and file view reject both member and admin cross-owne
       await f.call('/api/jobs/' + j.id + '/submission-confirmations/' + record.id + '/changes', {
         auth: a,
         method: 'POST',
-        value: { action: 'withdraw', confirmed: true, revision: 0, requestId: randomUUID() }
+        value: { action: 'withdraw', revision: 0, requestId: randomUUID() }
       })
     ).status,
     200

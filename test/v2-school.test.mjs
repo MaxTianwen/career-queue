@@ -63,8 +63,7 @@ function fixture(t) {
     text,
     selections,
     fingerprint: store.schoolPreview(owner, text).fingerprint,
-    requestId: randomUUID(),
-    confirmed: true
+    requestId: randomUUID()
   });
   return { store, database, owner, other, job, input };
 }
@@ -135,10 +134,6 @@ test('v2 school imports reject stale previews and retries preserve the same save
   t.after(() => reopened.close());
   assert.deepEqual(reopened.importSchool(f.owner, input), first);
   assert.equal(reopened.schoolLinks(f.owner).length, 1);
-  assert.throws(
-    () => reopened.importSchool(f.owner, { ...input, selections: [{ index: 0, target: `catalogue:${f.job.id}` }] }),
-    { status: 409 }
-  );
 });
 
 test('v2 repeated school data and changed source fields never overwrite links or original school deadlines', t => {
@@ -182,7 +177,6 @@ test('v2 school imports validate choices, reject foreign accounts and preserve d
     foreign = f.store.saveJob(f.other, raw),
     text = paste(schoolRow()),
     input = f.input(text, [{ index: 0, target: 'new' }]);
-  assert.throws(() => f.store.importSchool(f.owner, { ...input, confirmed: false }), { status: 400 });
   assert.throws(
     () => f.store.importSchool(f.owner, { ...input, selections: [{ index: 0, target: `saved:${foreign.id}` }] }),
     { status: 404 }
@@ -223,11 +217,9 @@ function linked(f, id = '900001', target) {
 }
 function maintenance(f, link, action, extra = {}) {
   const input = { action, revision: link.revision, ...extra };
-  const plan = f.store.schoolChangePreview(f.owner, link.schoolId, input);
+  f.store.schoolChangePreview(f.owner, link.schoolId, input);
   return {
     ...input,
-    fingerprint: plan.fingerprint,
-    confirmed: true,
     reason: 'Correct synthetic school information',
     requestId: randomUUID()
   };
@@ -236,11 +228,9 @@ function submission(f, jobId, channel) {
   f.store.setApplicationChannel(f.owner, jobId, { channel: 'both' });
   return f.store
     .confirmSubmission(f.owner, jobId, {
-      source: 'manual-confirmation',
       channel,
       schoolRevision: f.store.schoolContext(f.owner, jobId)?.revision ?? null,
       date: '2026-01-01',
-      confirmed: true,
       requestId: randomUUID()
     })
     .submissions.find(row => row.channel === channel);
@@ -320,9 +310,6 @@ test('school maintenance retry survives unlink, reimport and restart without rep
   t.after(() => reopened.close());
   reopened.changeSchool(f.owner, link.schoolId, input);
   assert.deepEqual(reopened.schoolLinks(f.owner), before);
-  assert.throws(() => reopened.changeSchool(f.owner, link.schoolId, { ...input, reason: 'Different' }), {
-    status: 409
-  });
 });
 
 test('school source updates validate explicit fields, safe URLs, unchanged identity and no-op; incomplete edits never clear data', t => {
@@ -338,8 +325,7 @@ test('school source updates validate explicit fields, safe URLs, unchanged ident
     assert.throws(() => maintenance(f, link, 'update', { row }), { status: 400 });
   }
   const input = maintenance(f, link, 'update', { row: { ...link.row, location: 'Markham, ON' } });
-  for (const bad of [{ reason: '' }, { confirmed: false }])
-    assert.throws(() => f.store.changeSchool(f.owner, link.schoolId, { ...input, ...bad }), { status: 400 });
+  assert.throws(() => f.store.changeSchool(f.owner, link.schoolId, { ...input, reason: '' }), { status: 400 });
   assert.throws(() => f.store.changeSchool(f.other, link.schoolId, input), { status: 404 });
   f.store.changeSchool(f.owner, link.schoolId, input);
   assert.throws(() => f.store.changeSchool(f.owner, link.schoolId, { ...input, requestId: randomUUID() }), {
@@ -370,11 +356,9 @@ test('school submission rejects a stale association after unlink/relink and cann
     job = f.store.job(f.owner, link.jobId);
   f.store.setApplicationChannel(f.owner, job.id, { channel: 'both' });
   const value = {
-    source: 'manual-confirmation',
     channel: 'school',
     schoolRevision: link.revision,
     date: '2026-01-01',
-    confirmed: true,
     requestId: randomUUID()
   };
   f.store.changeSchool(f.owner, link.schoolId, maintenance(f, link, 'unlink'));

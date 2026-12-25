@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 import { refreshController } from '../web/v2/refresh-controller.js';
 import { mountFilters } from '../web/v2/opportunity.js';
+
 test('entry controller returns before source completion, coalesces clicks, updates on completion and stops polling', async () => {
   let requests = 0,
     updates = 0,
@@ -37,6 +39,7 @@ test('entry controller returns before source completion, coalesces clicks, updat
   controller.stop();
   assert.equal(timer, null);
 });
+
 test('entry controller logout invalidates late results without clearing cached content or starting another search', async () => {
   let release,
     updates = 0,
@@ -58,6 +61,7 @@ test('entry controller logout invalidates late results without clearing cached c
   assert.equal(timer, null);
   assert.equal(changes.length, 1);
 });
+
 test('entry controller network error preserves old data and permits explicit retry', async () => {
   let fail = true,
     updates = 0;
@@ -78,6 +82,7 @@ test('entry controller network error preserves old data and permits explicit ret
   assert.equal(updates, 1);
   c.stop();
 });
+
 test('entry controller bounds status polling without inventing completion', async () => {
   let time = 0,
     timer,
@@ -102,6 +107,7 @@ test('entry controller bounds status polling without inventing completion', asyn
   assert.ok(states.at(-1).error);
   c.stop();
 });
+
 test('editorial secondary filters remain in DOM, accessible to filtering and reset', () => {
   const oldDoc = globalThis.document,
     oldOption = globalThis.Option;
@@ -196,6 +202,7 @@ test('progress clicks between polls and during a pending poll never request a se
   assert.equal(requests, 1);
   c.stop();
 });
+
 test('completed discovery with failed result read retries the read and preserves old content without a new search', async () => {
   let requests = 0,
     fail = true,
@@ -222,6 +229,7 @@ test('completed discovery with failed result read retries the read and preserves
   assert.equal(requests, 1);
   c.stop();
 });
+
 test('poll timeout resumes tracking on explicit retry, without restarting discovery', async () => {
   let requests = 0,
     time = 0,
@@ -246,6 +254,7 @@ test('poll timeout resumes tracking on explicit retry, without restarting discov
   assert.ok(timer);
   c.stop();
 });
+
 test('a completed refresh permits a later new user request', async () => {
   let requests = 0,
     updates = 0;
@@ -261,6 +270,7 @@ test('a completed refresh permits a later new user request', async () => {
   assert.equal(updates, 2);
   c.stop();
 });
+
 test('stop invalidates a pending poll and a new session starts a separate request', async () => {
   let requests = 0,
     timer,
@@ -289,5 +299,48 @@ test('stop invalidates a pending poll and a new session starts a separate reques
   slow = false;
   await c.refresh();
   assert.equal(requests, 2);
+  c.stop();
+});
+
+test('inspect tracks an existing run, coalesces clicks and handles completion/failure without starting fetch', async () => {
+  let requests = 0,
+    reads = 0,
+    timer,
+    release,
+    slow = false,
+    running = true,
+    fail = false;
+  const states = [];
+  const c = refreshController({
+    request: async () => requests++,
+    status: async () => {
+      reads++;
+      if (slow) return new Promise(r => (release = r));
+      if (fail) throw Error('offline');
+      return { running };
+    },
+    updated: async () => {},
+    changed: x => states.push(x),
+    setTimer: fn => ((timer = fn), 1),
+    clearTimer: () => (timer = null)
+  });
+  await c.inspect();
+  assert.equal(requests, 0);
+  assert.ok(timer);
+  slow = true;
+  const first = c.inspect();
+  assert.equal(c.inspect(), first);
+  release({ running: false });
+  await first;
+  assert.equal(requests, 0);
+  slow = false;
+  running = false;
+  await c.inspect();
+  fail = true;
+  await c.inspect();
+  assert.match(states.at(-1).error, /offline/);
+  fail = false;
+  await c.inspect();
+  assert.equal(requests, 0);
   c.stop();
 });
