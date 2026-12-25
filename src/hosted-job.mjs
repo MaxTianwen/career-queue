@@ -1,5 +1,5 @@
 // Job pages on an employer's own address that run on a common recruiting system.
-import { postingText } from './discovery-sources.mjs';
+import { postingText, readPage } from './page-reader.mjs';
 import { fetchGreenhouse } from './greenhouse.mjs';
 
 // Employer pages that show a Greenhouse posting; the board name was read from the page or its job id checked.
@@ -12,19 +12,9 @@ const GREENHOUSE = {
   'procogia.com': 'procogia'
 };
 const SUCCESSFACTORS = new Set(['jobs.scotiabank.com', 'jobs.grainger.com']);
-const PAGE_LIMIT = 2_000_000;
 
-async function read(url, fetchImpl, accept = 'text/html') {
-  const response = await fetchImpl(url, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(12000),
-    headers: { Accept: accept, 'User-Agent': 'CareerQueue/2.10' }
-  });
-  if (!response.ok) throw new Error('公开JD HTTP ' + response.status);
-  const text = await response.text();
-  if (text.length > PAGE_LIMIT) throw new Error('公开JD超过大小限制');
-  return text;
-}
+const read = (url, fetchImpl, accept) =>
+  readPage(url, fetchImpl, { label: '公开JD', accept, agent: 'CareerQueue/2.10', timeout: 12000 });
 function posting(candidate, { title, html, location, date, requisitionId, url, field }) {
   const jd = postingText(html);
   if (!title?.trim() || jd.length < 120 || jd.length > 60000) throw new Error('公开页面未返回完整岗位正文');

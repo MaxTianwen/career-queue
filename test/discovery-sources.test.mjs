@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readEmployerBoard, postingText } from '../src/discovery-sources.mjs';
+import { readEmployerBoard } from '../src/discovery-sources.mjs';
+import { postingText } from '../src/page-reader.mjs';
 
 const source = (type = 'greenhouse') => ({
   id: type,

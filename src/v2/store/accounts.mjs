@@ -2,6 +2,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { sha256 as hash } from '../../hash.mjs';
 import { key, SESSION_MS, fail, credentials } from './shared.mjs';
+import { transaction } from '../transaction.mjs';
 
 export class AccountStore {
   // Local operator entry point only: no HTTP route creates an account.
@@ -32,8 +33,7 @@ export class AccountStore {
       const derived = await key(password, salt);
       const token = randomBytes(32).toString('hex'),
         csrf = randomBytes(32).toString('hex');
-      this.db.exec('BEGIN IMMEDIATE');
-      try {
+      transaction(this.db, () => {
         if (!user || user.disabled_at !== null || !timingSafeEqual(derived, Buffer.from(user.password_hash, 'hex')))
           fail(401, '账号或密码不正确');
         const current = this.db
@@ -50,11 +50,7 @@ export class AccountStore {
         this.db
           .prepare('INSERT INTO sessions VALUES (?,?,?,?)')
           .run(hash(token), user.id, csrf, this.now() + SESSION_MS);
-        this.db.exec('COMMIT');
-      } catch (error) {
-        this.db.exec('ROLLBACK');
-        throw error;
-      }
+      });
       return {
         token,
         csrf,
@@ -80,8 +76,7 @@ export class AccountStore {
     this.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(token));
   }
   replacePassword(user, salt, derived, token) {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    transaction(this.db, () => {
       if (token && this.session(token)?.id !== user.id) fail(401, '会话已失效，请重新登录');
       const changed = this.db
         .prepare('UPDATE users SET salt=?,password_hash=?,auth_revision=auth_revision+1 WHERE id=? AND password_hash=?')
@@ -89,11 +84,7 @@ export class AccountStore {
       if (!changed.changes) fail(409, '密码已被其他操作更新，请重新登录或重试');
       this.db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
       this.db.prepare('DELETE FROM pdf_reviews WHERE user_id=?').run(user.id);
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
   async changePassword(token, input) {
     const session = this.session(token);

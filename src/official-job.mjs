@@ -5,7 +5,8 @@ import { fetchGreenhouse } from './greenhouse.mjs';
 import { fetchWorkday } from './workday.mjs';
 import { celesticaUrl, fetchCelestica } from './celestica.mjs';
 import { postingMetadata } from './posting-metadata.mjs';
-import { readPublicJson, boardPosting, pinpointUrl, fetchPinpoint } from './discovery-sources.mjs';
+import { boardPosting, pinpointUrl, fetchPinpoint } from './discovery-sources.mjs';
+import { readPublicJson } from './page-reader.mjs';
 
 // Restrict each adapter to its public ATS hosts and supported job-detail paths.
 export async function officialJob(candidate, fetchImpl = fetch, boards = new Map()) {

@@ -1,19 +1,12 @@
 // Derived from the saved JD, never written back to identity or eligibility fields.
-const months = 'January February March April May June July August September October November December'.split(' ');
-const monthPattern = months.join('|');
-const season = month => (month < 3 ? 'Winter' : month === 3 ? 'Spring' : month < 8 ? 'Summer' : 'Fall');
+import { MONTH_NAMES, monthNumber, seasonForMonth } from './internship-options.mjs';
+const season = month => ({ winter: 'Winter', summer: 'Summer', fall: 'Fall' })[seasonForMonth(month)];
 const unique = values => [...new Set(values)];
 function startTerms(text) {
-  const pattern = new RegExp(`(${monthPattern})(?:\\s*(?:/|or)\\s*(${monthPattern}))?\\s+(20\\d{2})`, 'gi');
+  const pattern = new RegExp(`(${MONTH_NAMES})(?:\\s*(?:/|or)\\s*(${MONTH_NAMES}))?\\s+(20\\d{2})`, 'gi');
   const matches = [...text.matchAll(pattern)];
   if (!matches.length || text.replace(pattern, '').replace(/\b(?:and|or)\b|[,\s]/gi, '')) return null;
-  return unique(
-    matches.flatMap(m =>
-      [m[1], m[2]]
-        .filter(Boolean)
-        .map(name => `${season(months.findIndex(v => v.toLowerCase() === name.toLowerCase()))} ${m[3]}`)
-    )
-  );
+  return unique(matches.flatMap(m => [m[1], m[2]].filter(Boolean).map(name => `${season(monthNumber(name))} ${m[3]}`)));
 }
 function durations(text) {
   const parts = text.split(/\s*(?:[-–]|to|or|\/)\s*/i).map(Number);
@@ -48,7 +41,7 @@ export function placementOptions(job) {
       options.push({ terms, ranges, raw: match[0].trim() });
     }
   if (!options.length && !incomplete) return null;
-  const termOrder = ['Winter', 'Spring', 'Summer', 'Fall'];
+  const termOrder = ['Winter', 'Summer', 'Fall'];
   const terms = unique(options.flatMap(o => o.terms)).sort(
     (a, b) =>
       Number(a.split(' ')[1]) - Number(b.split(' ')[1]) ||

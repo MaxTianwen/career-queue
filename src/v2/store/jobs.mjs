@@ -5,7 +5,7 @@ import { durationFacts } from '../../duration-facts.mjs';
 import { sha256 as hash } from '../../hash.mjs';
 import { opportunityScope } from '../../opportunity-scope.mjs';
 import { readAliases, projectAliases } from '../opportunity-aliases.mjs';
-import { fail, textField, jobFields, isLinkedInUrl } from './shared.mjs';
+import { fail, jobFields, isLinkedInUrl } from './shared.mjs';
 import { unifiedOpportunities } from '../unified-opportunities.mjs';
 
 export class JobStore {
@@ -137,73 +137,5 @@ export class JobStore {
           ]
         : [];
     });
-  }
-  migrationReceipts(owner) {
-    return this.db
-      .prepare(
-        'SELECT id,source_key sourceKey,job_id jobId,snapshot,created FROM migration_receipts WHERE user_id=? ORDER BY created,id'
-      )
-      .all(owner)
-      .map(({ snapshot, ...row }) => ({ ...row, ...JSON.parse(snapshot) }));
-  }
-  // Operator-only provenance entry; never imports files, reviews or submission state.
-  recordMigration(owner, input) {
-    const job = this.job(owner, input.jobId),
-      sourceKey = textField(input.sourceKey, 24, true);
-    if (!/^[a-f0-9]{24}$/.test(sourceKey) || input.source !== 'v1-notion') fail(400, '迁入来源无效');
-    const source = {};
-    for (const field of ['company', 'title', 'location', 'url', 'notes', 'jd', 'term', 'status'])
-      source[field] = textField(
-        input.original?.[field] ?? '',
-        field === 'jd' ? 60000 : field === 'notes' ? 5000 : field === 'url' ? 2000 : 200,
-        ['company', 'title'].includes(field)
-      );
-    if (!Array.isArray(input.documents) || input.documents.length > 20) fail(400, '历史文件映射无效');
-    const ids = new Set();
-    const documents = input.documents.map(item => {
-      const file = this.file(owner, item.fileId);
-      if (ids.has(file.id) || item.sha256 !== file.sha256) fail(409, '历史文件重复或哈希不符');
-      ids.add(file.id);
-      return {
-        fileId: file.id,
-        name: file.name,
-        sha256: file.sha256,
-        format: file.format,
-        version: textField(item.version, 100, true),
-        baseline: textField(item.baseline ?? '未知旧基准', 200, true),
-        classification: 'historical-generated-unreviewed'
-      };
-    });
-    const snapshot = {
-      source: 'v1-notion',
-      original: source,
-      documents,
-      targetAtMigration: { company: job.company, title: job.title }
-    };
-    if (input.migration) {
-      if (![input.migration.bundleHash, input.migration.previewFingerprint].every(x => /^[a-f0-9]{64}$/.test(x ?? '')))
-        fail(400, '迁入预览标识无效');
-      snapshot.migration = {
-        bundleHash: input.migration.bundleHash,
-        previewFingerprint: input.migration.previewFingerprint
-      };
-    }
-    const fingerprint = hash(
-      JSON.stringify({
-        jobId: job.id,
-        source,
-        documents,
-        ...(snapshot.migration ? { migration: snapshot.migration } : {})
-      })
-    );
-    const existing = this.db
-      .prepare('SELECT fingerprint FROM migration_receipts WHERE user_id=? AND source_key=?')
-      .get(owner, sourceKey);
-    if (existing && existing.fingerprint !== fingerprint) fail(409, '来源或映射已变化，不能覆盖迁入记录');
-    if (!existing)
-      this.db
-        .prepare('INSERT INTO migration_receipts VALUES (?,?,?,?,?,?,?)')
-        .run(randomUUID(), owner, sourceKey, job.id, fingerprint, JSON.stringify(snapshot), this.now());
-    return this.migrationReceipts(owner).find(row => row.sourceKey === sourceKey);
   }
 }

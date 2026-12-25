@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { fail } from './store/shared.mjs';
+import { transaction } from './transaction.mjs';
 
 // Opening the app again soon after a refresh shows what it read; the button still refreshes.
 const OPEN_EVERY = 3600000;
@@ -68,8 +69,7 @@ export class CatalogueRunner {
       const result = await this.discover();
       if (!result.sources?.some(s => s.status === 'complete' || s.status === 'partial'))
         throw Error('所有来源均未成功读取');
-      this.store.db.exec('BEGIN IMMEDIATE');
-      try {
+      return transaction(this.store.db, () => {
         const saved = this.store.saveCatalogue(result, { refreshId: run.id });
         Object.assign(run, {
           status: result.sources.every(s => s.status === 'complete') ? 'done' : 'partial',
@@ -79,12 +79,8 @@ export class CatalogueRunner {
           finishedAt: new Date(this.store.now()).toISOString()
         });
         this.persist();
-        this.store.db.exec('COMMIT');
         return saved;
-      } catch (error) {
-        this.store.db.exec('ROLLBACK');
-        throw error;
-      }
+      });
     } catch (error) {
       // Reload committed state so a failed completion transaction cannot claim success.
       this.state = {

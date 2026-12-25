@@ -64,18 +64,14 @@ test('a file only named in a migration receipt can be purged; the receipt keeps 
   const { s, a } = await fixture(t),
     f = s.saveFile(a, 'resume-legacy-generated.pdf', bytes, 'resume'),
     job = s.saveJob(a, { company: 'Synthetic Co', title: 'Intern' });
-  s.recordMigration(a, {
-    jobId: job.id,
-    sourceKey: 'a'.repeat(24),
-    source: 'v1-notion',
-    original: { company: 'Synthetic Co', title: 'Intern' },
-    documents: [{ fileId: f.id, sha256: f.sha256, version: 'legacy-1' }]
-  });
+  const receipt = { documents: [{ fileId: f.id, name: f.name, sha256: f.sha256 }] };
+  s.db
+    .prepare('INSERT INTO migration_receipts VALUES (?,?,?,?,?,?,?)')
+    .run(randomUUID(), a, 'a'.repeat(24), job.id, 'synthetic', JSON.stringify(receipt), Date.now());
   s.trashFile(a, f.id, confirm(f));
   assert.equal(s.files(a, { includeDeleted: true })[0].purgeBlocked, null);
   s.purgeFile(a, f.id, confirm(f));
   assert.equal(s.files(a, { includeDeleted: true }).length, 0);
-  const [receipt] = s.migrationReceipts(a);
-  assert.equal(receipt.documents[0].name, 'resume-legacy-generated.pdf');
-  assert.equal(receipt.documents[0].sha256, f.sha256);
+  const kept = JSON.parse(s.db.prepare('SELECT snapshot FROM migration_receipts WHERE user_id=?').get(a).snapshot);
+  assert.deepEqual(kept, receipt);
 });

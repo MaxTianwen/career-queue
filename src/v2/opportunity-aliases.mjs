@@ -43,11 +43,3 @@ export function installAliasTable(db) {
     'CREATE TABLE IF NOT EXISTS opportunity_aliases(alias_id TEXT PRIMARY KEY,canonical_id TEXT NOT NULL,approved_at TEXT NOT NULL,evidence TEXT NOT NULL)'
   );
 }
-export function removeAliases(db, mappings) {
-  for (const m of mappings)
-    db.prepare('DELETE FROM opportunity_aliases WHERE alias_id=? AND canonical_id=? AND evidence=?').run(
-      m.alias_id,
-      m.canonical_id,
-      m.evidence
-    );
-}

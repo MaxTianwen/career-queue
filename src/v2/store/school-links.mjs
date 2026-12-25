@@ -4,6 +4,7 @@ import { sha256 as hash } from '../../hash.mjs';
 import { schoolDeadline } from '../../portal-paste.mjs';
 import { previewSchool, schoolHash } from '../school.mjs';
 import { fail, textField, requestIdentifier } from './shared.mjs';
+import { transaction } from '../transaction.mjs';
 
 export class SchoolLinkStore {
   schoolLinks(owner) {
@@ -199,14 +200,12 @@ export class SchoolLinkStore {
       requestId = requestIdentifier(input.requestId);
     if (input.confirmed !== true) fail(400, '请核对前后差异后确认');
     const requestHash = schoolHash({ schoolId, input: { ...input, requestId: undefined } });
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    return transaction(this.db, () => {
       const retry = this.db
         .prepare('SELECT id,request_hash FROM school_changes WHERE user_id=? AND request_id=?')
         .get(owner, requestId);
       if (retry) {
         if (retry.request_hash !== requestHash) fail(409, '此操作标识已用于其他内容');
-        this.db.exec('COMMIT');
         return { saved: true, eventId: retry.id };
       }
       const plan = this.schoolChangePreview(owner, schoolId, input);
@@ -225,12 +224,8 @@ export class SchoolLinkStore {
           .run(owner, schoolId, JSON.stringify(plan.after.row), this.now());
         this.captureSchoolSubmission(owner, plan.after.jobId, 'confirmed-association');
       }
-      this.db.exec('COMMIT');
       return { saved: true };
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
   schoolPreview(owner, text) {
     const jobs = this.jobs(owner).map(job => ({
@@ -275,14 +270,12 @@ export class SchoolLinkStore {
     });
     if (new Set(selections.map(item => item.index)).size !== selections.length) fail(400, '不能重复选择同一行');
     const requestHash = schoolHash({ text, fingerprint, selections });
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    return transaction(this.db, () => {
       const prior = this.db
         .prepare('SELECT fingerprint,result FROM school_imports WHERE user_id=? AND request_id=?')
         .get(owner, requestId);
       if (prior) {
         if (prior.fingerprint !== requestHash) fail(409, '同一保存请求的内容已改变，请重新预览');
-        this.db.exec('COMMIT');
         return JSON.parse(prior.result);
       }
       const preview = this.schoolPreview(owner, text);
@@ -357,11 +350,7 @@ export class SchoolLinkStore {
       this.db
         .prepare('INSERT INTO school_imports VALUES (?,?,?,?,?)')
         .run(owner, requestId, requestHash, JSON.stringify(result), this.now());
-      this.db.exec('COMMIT');
       return result;
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
 }

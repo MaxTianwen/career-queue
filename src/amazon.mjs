@@ -1,5 +1,6 @@
-import { postingText, readPublicJson } from './discovery-sources.mjs';
+import { postingText, readPublicJson } from './page-reader.mjs';
 import { validPublicationDate } from './job-facts.mjs';
+import { MONTH_NAMES, monthNumber, seasonForMonth } from './internship-options.mjs';
 
 // Public careers search, bounded to two Canadian internship queries for discovery.
 export const amazonSearchUrl = (query, offset = 0, canada = false) =>
@@ -55,33 +56,13 @@ export function amazonPosting(item, api) {
     postingText(item.basic_qualifications),
     ...(item.preferred_qualifications ? ['Preferred Qualifications', postingText(item.preferred_qualifications)] : [])
   ].join('\n\n');
-  const months = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December'
-  ];
   const date = typeof item.posted_date === 'string' && item.posted_date.match(/^([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})$/);
-  const posted =
-    date && `${date[3]}-${String(months.indexOf(date[1]) + 1).padStart(2, '0')}-${date[2].padStart(2, '0')}`;
+  const posted = date && `${date[3]}-${String(monthNumber(date[1])).padStart(2, '0')}-${date[2].padStart(2, '0')}`;
   const starts = jd.split('\n').filter(line => /\bstarts?\b/i.test(line));
   const seasons = new Set(
     starts.flatMap(line =>
-      [
-        ...line.matchAll(
-          /\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(20\d{2})\b/g
-        )
-      ].map(
-        m =>
-          `${months.indexOf(m[1]) < 3 ? 'Winter' : m[1] === 'April' ? 'Spring' : months.indexOf(m[1]) < 8 ? 'Summer' : 'Fall'} ${m[2]}`
+      [...line.matchAll(new RegExp(`\\b(${MONTH_NAMES})\\s+(20\\d{2})\\b`, 'g'))].map(
+        m => `${seasonForMonth(monthNumber(m[1]))} ${m[2]}`
       )
     )
   );

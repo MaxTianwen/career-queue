@@ -9,6 +9,7 @@ import {
 import { sha256 as hash } from '../../hash.mjs';
 import { ApplicationTracking } from '../application-tracking.mjs';
 import { fail, textField, submissionDate, requestIdentifier } from './shared.mjs';
+import { transaction } from '../transaction.mjs';
 
 export class SubmissionStore {
   submittedJobIds(owner) {
@@ -205,8 +206,7 @@ export class SubmissionStore {
         true
       );
     const fingerprint = hash(JSON.stringify({ jobId, id, ...input, requestId: undefined, reason }));
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    transaction(this.db, () => {
       record = this.db
         .prepare(
           'SELECT id,channel,submitted_date date,receipt,resume_name resumeName,cover_name coverName,source,withdrawn,revision,timezone_offset timezoneOffset,school_snapshot FROM submission_confirmations WHERE user_id=? AND job_id=? AND id=?'
@@ -218,8 +218,7 @@ export class SubmissionStore {
         .get(owner, requestId);
       if (retry) {
         if (retry.request_hash !== fingerprint) fail(409, '操作标识已用于其他更改');
-        this.db.exec('COMMIT');
-        return this.application(owner, jobId);
+        return;
       }
       if (record.revision !== input.revision) fail(409, '记录已变化，请刷新后核对；原输入保留');
       if (input.action === 'restore' ? !record.withdrawn : record.withdrawn)
@@ -285,11 +284,7 @@ export class SubmissionStore {
           owner,
           id
         );
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
     return this.application(owner, jobId);
   }
   confirmSubmission(owner, id, input) {
@@ -315,22 +310,19 @@ export class SubmissionStore {
         timezoneOffset: input.timezoneOffset ?? null
       })
     );
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    transaction(this.db, () => {
       const retry = this.db
         .prepare('SELECT request_hash FROM submission_confirmations WHERE user_id=? AND request_id=?')
         .get(owner, requestId);
       if (retry) {
         if (retry.request_hash !== fingerprint) fail(409, '此确认标识已用于其他内容，原记录未改');
-        this.db.exec('COMMIT');
-        return this.application(owner, id);
+        return;
       }
       const existing = this.application(owner, id).submissions.find(row => row.channel === input.channel);
       if (existing) {
         if (existing.date !== date || existing.receipt !== receipt)
           fail(409, '此渠道已有不同提交记录，不能覆盖或重复新增');
-        this.db.exec('COMMIT');
-        return this.application(owner, id);
+        return;
       }
       if (this.confirmations(owner, id, true).some(row => row.withdrawn && row.channel === input.channel))
         fail(409, '该渠道有已撤回的确认，请在已撤回历史中重新确认，避免丢失更正记录');
@@ -360,11 +352,7 @@ export class SubmissionStore {
           fingerprint,
           input.timezoneOffset ?? null
         );
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
     this.tracking.captureFacts(owner, id);
     return this.application(owner, id);
   }

@@ -1,4 +1,4 @@
-import { postingText } from './discovery-sources.mjs';
+import { jobPostings, postingText, readPage } from './page-reader.mjs';
 import { parsePostingMetadata } from './posting-metadata.mjs';
 
 // Veeva can expose a linked posting page while omitting it from Lever's API.
@@ -9,36 +9,8 @@ export async function fetchVeevaPage(candidate, fetchImpl = fetch) {
   if (u.protocol !== 'https:' || u.hostname !== 'jobs.lever.co' || u.port || u.username || u.password || !match)
     throw new Error('不支持的 Veeva 岗位链接');
   const url = `https://jobs.lever.co/veeva/${match[1]}`;
-  const response = await fetchImpl(url, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(15000),
-    headers: { Accept: 'text/html' }
-  });
-  if (!response.ok || response.redirected || (response.url && response.url !== url))
-    throw new Error(`Veeva 岗位页读取失败 HTTP ${response.status}`);
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.length;
-    if (size > 2_000_000) throw new Error('Veeva 岗位页超过大小限制');
-    chunks.push(chunk);
-  }
-  const html = Buffer.concat(chunks).toString('utf8'),
-    posts = [];
-  const collect = value => {
-    if (Array.isArray(value)) value.forEach(collect);
-    else if (value && typeof value === 'object') {
-      if ([value['@type']].flat().includes('JobPosting')) posts.push(value);
-      if (value['@graph']) collect(value['@graph']);
-    }
-  };
-  for (const m of html.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-    try {
-      collect(JSON.parse(m[1]));
-    } catch {
-      /* Invalid metadata cannot establish identity. */
-    }
-  }
+  const html = await readPage(url, fetchImpl, { label: 'Veeva 岗位页' }),
+    posts = jobPostings(html);
   const page = html.replace(/<!--[\s\S]*?-->|<(script|style|template)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
   const titles = [...page.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)].map(m => postingText(m[1]));
   const normalized = value =>

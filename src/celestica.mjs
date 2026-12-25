@@ -1,4 +1,4 @@
-import { postingText } from './discovery-sources.mjs';
+import { postingText, readPage } from './page-reader.mjs';
 
 const origin = 'https://careers.celestica.com';
 const board = '/go/Students-and-Interns/8944801/';
@@ -25,22 +25,7 @@ export function celesticaUrl(value) {
     return null;
   }
 }
-async function html(url, fetchImpl) {
-  const r = await fetchImpl(url, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(15000),
-    headers: { Accept: 'text/html' }
-  });
-  if (!r.ok) throw new Error(`Celestica HTTP ${r.status}`);
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of r.body) {
-    size += chunk.length;
-    if (size > 2_000_000) throw new Error('Celestica 页面过大');
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks).toString('utf8');
-}
+const html = (url, fetchImpl) => readPage(url, fetchImpl, { label: 'Celestica' });
 export function parseCelesticaList(page) {
   const summary = postingText(page.match(/<span\b[^>]*class="paginationLabel"[^>]*>([\s\S]*?)<\/span>/i)?.[1]);
   const count = summary.match(/^Results\s+([\d,]+)\s*[–-]\s*([\d,]+)\s+of\s+([\d,]+)$/);
