@@ -17,6 +17,7 @@ test('hardware, AI/ML, business-analysis and developer titles are kept with thei
     ['ASIC Verification Engineer Intern/Co-op', 'hardware'],
     ['Analog and Mixed Signal Engineer Intern', 'hardware'],
     ['Silicon Validation Intern', 'hardware'],
+    ['RFIC Design Co-Op', 'hardware'],
     ['Machine Learning Intern', 'mixed'],
     ['AI/ML Engineer Intern', 'mixed'],
     ['Credit Risk Intern', 'business'],

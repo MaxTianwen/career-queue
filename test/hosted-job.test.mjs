@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { hostedJob } from '../src/hosted-job.mjs';
 import { fetchCelestica } from '../src/celestica.mjs';
 import { publicStructuredJob } from '../src/public-structured-job.mjs';
-import { fetchCatalogue } from '../src/v2/catalogue.mjs';
+import { catalogueJob, fetchCatalogue, readCatalogueDetail } from '../src/v2/catalogue.mjs';
 
 const text = 'Build reports with SQL and Python for the operations team. '.repeat(4);
 const candidate = url => ({ company: 'Synthetic', title: 'Index title', location: 'Canada', url });
@@ -59,6 +59,87 @@ test('SuccessFactors pages keep nested text, and another posting number is refus
   assert.equal(job.postedAt, '2026-12-10');
   assert.match(job.jd, /Term: May – August 2027$/);
   await assert.rejects(hostedJob(candidate(url), page(html(609))), /编号不匹配/);
+});
+
+test('newer SuccessFactors pages follow the move to the new posting number on the same site only', async () => {
+  const url = 'https://careers.skyworksinc.com/job/Ottawa-RFIC-Co-Op-ON/1421212400',
+    moved = 'https://careers.skyworksinc.com/job/Ottawa-RFIC-Co-Op-ON/78205-en_US/';
+  const block = (
+    label,
+    value
+  ) => `<div class="joblayouttoken displayDTM "><div><span class="joblayouttoken-label" role="heading">${label}:   </span>
+    <span class="rtl">${value}   </span></div></div>`;
+  const html = id => `<link rel="canonical" href="https://careers.skyworksinc.com/job/RFIC-Co-Op/${id}-en_US/" />
+    ${block('Job Title', 'RFIC Design Co-Op')}${block('Posting Start Date', '8/19/26')}${block('Job Location(s)', 'Ottawa')}
+    <div class="joblayouttoken "><div><span itemprop="description"><p>About the company.</p></span></div></div>
+    ${block('Job Description', `<div><div><p>${text}</p></div></div>  <div><p>Term: May 2027 – April 2028</p></div>`)}<div>Navigation</div>`;
+  const site =
+    (location, id = 78205) =>
+    async (requested, options) =>
+      requested === url
+        ? (assert.equal(options.redirect, 'manual'), new Response(null, { status: 302, headers: { location } }))
+        : (assert.equal(requested, moved), new Response(html(id)));
+  const job = await hostedJob(candidate(url), site('/job/Ottawa-RFIC-Co-Op-ON/78205-en_US/'));
+  assert.equal(job.title, 'RFIC Design Co-Op');
+  assert.equal(job.location, 'Canada');
+  assert.equal(job.postedAt, '2026-08-19');
+  assert.equal(job.requisitionId, '78205');
+  assert.match(job.jd, /^About the company\.\n\nBuild reports[\s\S]*\nTerm: May 2027 – April 2028$/);
+  assert.equal(job.url, url);
+  await assert.rejects(hostedJob(candidate(url), site(moved, 78206)), /编号不匹配/);
+  for (const elsewhere of ['https://evil.test/job/a/78205-en_US/', '/search/?closed=1'])
+    await assert.rejects(hostedJob(candidate(url), site(elsewhere)), /跳转无法核实/);
+  await assert.rejects(
+    hostedJob(candidate(url), async () => new Response('', { status: 403 })),
+    /HTTP 403/
+  );
+});
+
+test('Epic Games postings come from Greenhouse and keep the places named by the index', async () => {
+  const url = 'https://epicgames.com/careers/jobs/77';
+  const raw = { ...candidate(url), title: 'Machine Learning Intern', location: 'Canada / United States' };
+  const detail = await readCatalogueDetail(raw, async requested => {
+    assert.equal(requested, 'https://boards-api.greenhouse.io/v1/boards/epicgames/jobs/77');
+    return Response.json({
+      id: 77,
+      requisition_id: 'R1',
+      title: 'Machine Learning Intern',
+      content: text,
+      first_published: '2026-12-01T00:00:00Z',
+      location: { name: 'BLANK,BLANK,Multiple Locations' }
+    });
+  });
+  const job = catalogueJob({ ...raw, ...detail }, { id: 'index', name: 'Index' });
+  assert.equal(job.location, 'Canada / United States', 'stays on the Canadian list');
+  assert.ok(job.jd);
+  assert.equal(job.requisitionId, '', 'postings of other places are not merged into this one');
+});
+
+test('Paylocity and University of Phoenix pages give the whole posting without buttons or scripts', async () => {
+  const paylocity = 'https://recruiting.paylocity.com/Recruiting/Jobs/Details/465';
+  const apply = id => `<a class="button" href="/Recruiting/Jobs/Apply/${id}" style="">Apply</a>`;
+  const paylocityPage = id => `${apply(id)}<span class="job-preview-title left"> <span>Applied AI Intern</span> </span>
+    <div class="job-preview-details"><div>${apply(id)}</div>
+      <div class="job-listing-header">Description</div>
+      <div><p>${text}</p></div>
+      <div class="job-listing-header">Salary Description</div>
+      <div>$22-$30/hr</div>
+    </div><div>Footer</div>`;
+  const ai = await hostedJob(candidate(paylocity), page(paylocityPage(465)));
+  assert.equal(ai.title, 'Applied AI Intern');
+  assert.match(ai.jd, /^Description\n+Build reports[\s\S]*Salary Description\n+\$22-\$30\/hr$/);
+  await assert.rejects(hostedJob(candidate(paylocity), page(paylocityPage(466))), /不匹配或已关闭/);
+
+  const phoenix = 'https://uop.avature.net/careers/JobDetail/26122';
+  const phoenixPage = id => `<h2 class="headerBannerTitle commonWrapper"><span>Data Engineer Internship</span></h2>
+    <div class="detailDescription row"><h3>Description</h3><div><p>${text}</p></div>
+      <div id="relatedJobs"></div><script>tpt.queue.add(1);</script></div>
+    <script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', description: null, datePosted: '2026-12-15', identifier: { value: id } })}</script>`;
+  const data = await hostedJob(candidate(phoenix), page(phoenixPage(26122)));
+  assert.equal(data.title, 'Data Engineer Internship');
+  assert.equal(data.postedAt, '2026-12-15');
+  assert.match(data.jd, /^Description\n+Build reports[^<]*operations team\.$/);
+  await assert.rejects(hostedJob(candidate(phoenix), page(phoenixPage(1))), /不匹配或已关闭/);
 });
 
 test('UltiPro postings are read from the page data; closed or different postings are refused', async () => {
