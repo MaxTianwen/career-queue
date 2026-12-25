@@ -46,7 +46,7 @@ const families = [
   [
     'hardware',
     '硬件 / 芯片',
-    /\b(?:hardware|HW|ASIC|FPGA|silicon|analog|mixed[ -]signal|electrical|electronics?|circuit|PCBA?|(?:digital|analog)\s+IC|IC\s+design|VLSI|SoC|semiconductor|signal integrity|(?:design|silicon|hardware)\s+verification|validation engineer\w*|silicon validation|layout engineer|RF|optical|photonics?|(?:display|camera)\s+(?:systems?|design))\b/i
+    /\b(?:hardware|HW|ASIC|FPGA|silicon|analog|mixed[ -]signal|electrical|electronics?|circuit|PCBA?|(?:digital|analog)\s+IC|IC\s+design|VLSI|SoC|semiconductor|signal integrity|(?:design|silicon|hardware)\s+verification|validation engineer\w*|silicon validation|layout engineer|RF|RFIC|optical|photonics?|(?:display|camera)\s+(?:systems?|design))\b/i
   ],
   [
     'data',
